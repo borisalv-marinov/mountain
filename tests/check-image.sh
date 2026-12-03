@@ -1422,6 +1422,8 @@ check_phase50() { # v7.8 web protection: dangerous sites blocked for every app (
   python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["policies"]; assert p["Preferences"]["browser.safebrowsing.malware.enabled"]["Status"]=="locked"; assert p["HttpsOnlyMode"]=="enabled"' \
     $X/usr/share/mountain/firefox/policies.json || fail "Firefox protection policies missing or invalid"
   assert_grep 'org.mozilla.firefox.systemconfig' $X/usr/libexec/mountain-flatpak-policy
+  assert_grep 'then echo web=on' $X/usr/libexec/mountain-security # Security page: App & browser protection shows it
+  assert_grep 'sec.v("web")' $X/usr/share/plasma/plasmoids/org.mountain.settings/contents/ui/SecurityPage.qml
   if [[ -z $X ]]; then
     for f in /usr/libexec/mountain-dns /usr/lib/NetworkManager/dispatcher.d/60-mountain-dns; do [[ -x $f ]] || fail "$f not executable"; done
     [[ $(systemctl is-enabled mountain-dns.service 2>/dev/null) == enabled ]] || fail "mountain-dns.service not enabled"

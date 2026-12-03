@@ -71,6 +71,11 @@ status() {
   v=0; for a in com.discordapp.Discord dev.vencord.Vesktop com.microsoft.Edge com.brave.Browser org.mozilla.firefox org.onlyoffice.desktopeditors; do
     grep -qs '!home' "/var/lib/flatpak/overrides/$a" && v=$((v+1))
   done; echo "flatpak_tight=$v/6"
+  # v7.8 web protection (mountain-dns): on = Quad9 in use; network = stepped aside (Wi-Fi sign-in page, or Quad9 unreachable)
+  if [[ -e /etc/mountain/dns-off ]]; then echo web=off
+  elif busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager GlobalDnsConfiguration 2>/dev/null | grep -q 9.9.9.9; then echo web=on
+  else echo web=network; fi
+  [[ -s /var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/$(uname -m)/stable/policies/policies.json ]] && echo web_firefox=on || echo web_firefox=off
   v=$(mokutil --sb-state 2>/dev/null | head -1); case $v in *enabled*) echo sb=on ;; *disabled*) echo sb=off ;; *) echo sb=unsupported ;; esac
   [[ -e /sys/class/tpm/tpm0 ]] && echo tpm=yes || echo tpm=no
   echo "selinux=$(getenforce 2>/dev/null || echo unknown)"

@@ -25,7 +25,7 @@ ColumnLayout {
     readonly property int nUnv: Array.isArray(ap.ap_unverified) ? ap.ap_unverified.length : 0
     readonly property int lvAp: a("ap") !== "on" ? 2 : (v("av_defs") === "none" ? 2 : (nUnv > 0 ? 1 : 0)) // same rule as the Active Protection page
     readonly property int lvFw: v("fw") === "on" ? 0 : 2
-    readonly property int lvApp: ((t) => t.includes("/") && t.split("/")[0] === t.split("/")[1])(v("flatpak_tight")) ? 0 : 1 // every shipped app tightened (n/n)
+    readonly property int lvApp: ((t) => t.includes("/") && t.split("/")[0] === t.split("/")[1])(v("flatpak_tight")) && v("web") !== "off" ? 0 : 1 // every shipped app tightened (n/n), web protection not switched off
     readonly property int lvDev: v("selinux") !== "Enforcing" ? 2 : ((v("sb") === "off" || v("encrypted") === "no") ? 1 : 0)
     readonly property int lvSnap: v("snapshots") === "off" ? 1 : 0
     readonly property int lvUpd: v("rollback") === "yes" ? 0 : 1
@@ -225,7 +225,10 @@ ColumnLayout {
             iconName: "preferences-security"
             title: i18n("App & browser protection")
             level: sec.lvApp
-            details: i18n("Apps from the App Store run in their own protected space. Chat, browser and office apps can't see your home folder: you pick files in the Open dialog. Game launchers keep their own access.")
+            details: ({ on: i18n("Dangerous websites are blocked for every app (known malware and phishing sites).") + "\n",
+                        off: i18n("Blocking of dangerous websites is off.") + "\n",
+                        network: i18n("Dangerous websites: this network's own settings are in use (a Wi-Fi sign-in page, or the blocking service can't be reached). Blocking returns by itself.") + "\n" }[sec.v("web")] || "")
+                     + i18n("Apps from the App Store run in their own protected space. Chat, browser and office apps can't see your home folder: you pick files in the Open dialog. Game launchers keep their own access.")
             tech: i18n("Flatpak sandbox tightened for %1 apps.", sec.v("flatpak_tight", "?"))
             buttons: []
         }
