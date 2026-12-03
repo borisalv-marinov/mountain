@@ -5,6 +5,9 @@ description: Mountain - light, stable OS for gaming, cloud gaming and coding
 
 base-image: ghcr.io/ublue-os/bazzite
 image-version: stable
+# v7.7 test first, publish second: main builds go to :candidate; vm-test publishes the tested digest as :latest
+alt-tags:
+  - candidate
 
 modules:
   - from-file: common.yml

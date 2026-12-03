@@ -143,8 +143,8 @@ jobs:
         env:
           BRANCH: ${{ github.ref_name }}
         run: |
-          if [ "$BRANCH" = "main" ]; then
-            echo "tag=latest" >> "$GITHUB_OUTPUT"
+          if [ "$BRANCH" = "main" ]; then # v7.7: main builds are :candidate until vm-test publishes them as :latest
+            echo "tag=candidate" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           SAFE="${BRANCH//\//_}" # BlueBuild tags a branch with a slash as br-<a>_<b>-<ver>

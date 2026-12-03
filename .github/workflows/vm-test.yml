@@ -27,9 +27,13 @@ jobs:
     name: Plan the VM groups
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      packages: read
     outputs:
       groups: ${{ steps.p.outputs.groups }}
       mode: ${{ steps.p.outputs.mode }}
+      digest: ${{ steps.d.outputs.digest }}
+      digest_nvidia: ${{ steps.d.outputs.digest_nvidia }}
     steps:
       - id: p
         env:
@@ -40,6 +44,24 @@ jobs:
           elif [ "$EVENT" = schedule ]; then g='["security","attack","rollback greenboot"]'; m=suite
           else g='["gui apps","taskmgr session","security","attack hardware","startapps redraw","rollback greenboot"]'; m=full; fi
           echo "groups=$g" >> "$GITHUB_OUTPUT"; echo "mode=$m" >> "$GITHUB_OUTPUT"; echo "$m: $g"
+      # v7.7 test first, publish second: main builds go to :candidate (recipe alt-tags), PCs follow :latest. The exact
+      # images tested are pinned here by digest; the promote job copies those digests, never a newer :candidate.
+      - id: d
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TAG: ${{ inputs.tag }}
+          CREDS: ${{ github.actor }}:${{ github.token }}
+        run: |
+          [ "$BRANCH" = main ] && [ -z "$TAG" ] || { echo "not main (or a tag was given): nothing to pin"; exit 0; }
+          for img in mountain mountain-nvidia; do
+            j=$(skopeo inspect --creds "$CREDS" "docker://ghcr.io/borisalv-marinov/$img:candidate")
+            rev=$(jq -r '.Labels["org.opencontainers.image.revision"] // empty' <<<"$j")
+            # a :candidate built from another commit (a branch, a newer push) is not what this run was asked to test
+            [ -z "$rev" ] || [ "$rev" = "$SHA" ] || [ "$GITHUB_EVENT_NAME" != workflow_run ] || { echo "::error::$img:candidate is from $rev, not $SHA"; exit 1; }
+            k=digest; [ $img = mountain-nvidia ] && k=digest_nvidia
+            echo "$k=$(jq -r .Digest <<<"$j")" >> "$GITHUB_OUTPUT"; echo "$img:candidate = $(jq -r .Digest <<<"$j") (revision ${rev:-unlabelled})"
+          done
 
   vm:
     name: VM (${{ matrix.parts }})
@@ -94,24 +116,29 @@ jobs:
         id: tag
         env:
           TAG: ${{ inputs.tag }}
+          DIGEST: ${{ needs.plan.outputs.digest }}
         run: |
-          [ -n "$TAG" ] && { echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "Using tag: $TAG"; exit 0; }
+          # "ref" is what follows the image name: ":tag" or "@sha256:..." (main: the digest the plan job pinned)
+          [ -n "$TAG" ] && { echo "ref=:$TAG" >> "$GITHUB_OUTPUT"; echo "Using tag: $TAG"; exit 0; }
           SAFE="${BRANCH//\//_}" # BlueBuild tags a branch with a slash as br-<a>_<b>-<ver>
-          # main builds are tagged "latest", branch builds "br-<branch>-<ver>"
-          if [ "$BRANCH" = main ]; then echo "tag=latest" >> "$GITHUB_OUTPUT"; echo "Using tag: latest"; exit 0; fi
+          # main builds are tagged "candidate" until this test passes (then "latest"), branch builds "br-<branch>-<ver>"
+          if [ "$BRANCH" = main ]; then
+            [ -n "$DIGEST" ] || { echo "::error::main run without a pinned candidate digest"; exit 1; }
+            echo "ref=@$DIGEST" >> "$GITHUB_OUTPUT"; echo "Using candidate $DIGEST"; exit 0
+          fi
           ALL=$(skopeo list-tags "docker://ghcr.io/borisalv-marinov/$IMG" | jq -r '.Tags[]')
           TAG=$(echo "$ALL" | grep -F -- "br-$SAFE-" | sort -V | tail -n 1 || true)
           [ -n "$TAG" ] || { echo "::error::no tag contains $SAFE"; echo "$ALL"; exit 1; }
           echo "Using tag: $TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ref=:$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build qcow2 with bootc-image-builder
         env:
-          TAG: ${{ steps.tag.outputs.tag }}
+          SUFFIX: ${{ steps.tag.outputs.ref }}
         run: |
           cd "$HOME/vm"
           echo "${{ github.token }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
-          REF="ghcr.io/borisalv-marinov/$IMG:$TAG"
+          REF="ghcr.io/borisalv-marinov/$IMG$SUFFIX"
           # test-only derived image: enable sshd + key auth (the shipped image stays untouched)
           cat > Containerfile <<EOF
           FROM $REF
@@ -1806,3 +1833,32 @@ jobs:
             /home/runner/vm/perf/*.txt
             /home/runner/vm/*.txt
             /home/runner/vm/serial.log
+
+  # v7.7 test first, publish second: only a full run on main that passed in every group publishes, and it publishes the
+  # exact digests the plan job pinned (a :candidate pushed meanwhile is never published untested). PCs follow :latest.
+  # shortcut: the NVIDIA image is published with the standard one (it has no GPU to boot on here); its own build-time image
+  # checks still gate it. Upgrade to an NVIDIA real-PC pass before promoting it once one exists.
+  promote:
+    name: Publish the tested image to PCs (latest)
+    needs: [plan, vm]
+    if: needs.plan.outputs.mode == 'full' && needs.plan.outputs.digest != ''
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - env:
+          D: ${{ needs.plan.outputs.digest }}
+          DN: ${{ needs.plan.outputs.digest_nvidia }}
+          CREDS: ${{ github.actor }}:${{ github.token }}
+        run: |
+          set -euo pipefail
+          for x in "mountain@$D" "mountain-nvidia@$DN"; do
+            img=${x%%@*}; dig=${x#*@}
+            [[ $dig == sha256:* ]] || { echo "::error::no pinned digest for $img"; exit 1; }
+            # same manifest, same digest: the cosign signature (stored by digest) stays valid for :latest
+            skopeo copy --all --preserve-digests --src-creds "$CREDS" --dest-creds "$CREDS" \
+              "docker://ghcr.io/borisalv-marinov/$img@$dig" "docker://ghcr.io/borisalv-marinov/$img:latest"
+            got=$(skopeo inspect --creds "$CREDS" --format '{{.Digest}}' "docker://ghcr.io/borisalv-marinov/$img:latest")
+            [ "$got" = "$dig" ] || { echo "::error::$img:latest is $got, expected $dig"; exit 1; }
+            echo "published $img:latest = $dig" >> "$GITHUB_STEP_SUMMARY"
+          done
