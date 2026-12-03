@@ -906,6 +906,8 @@ jobs:
           L 'konsole --hold -e /usr/libexec/mountain-ai codex'; sleep 90; shot ai-codex-install
           chk "codex installed" 2 "test -e ~looktest/.local/bin/codex && echo yes || echo no" '.'
           K -x konsole
+          chk "closing the terminal ends Codex too" 2 "sleep 3; pgrep -u looktest -l 'codex|mountain-ai' || echo none" '.' # INFO: a user closing the window expects it gone
+          K -f "'mountain-ai|codex'" # else it stays and is counted in the memory rows below
 
           # top bar switch
           R "$LT WAYLAND_DISPLAY=wayland-0 /usr/libexec/mountain-topbar off"; sleep 3; shot topbar-off
