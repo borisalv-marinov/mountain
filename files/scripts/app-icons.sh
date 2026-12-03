@@ -35,7 +35,7 @@ pick org.kde.gwenview multimedia-photo-manager photos gwenview image-x-generic
 pick gwenview multimedia-photo-manager photos image-x-generic
 pick io.github.kolunmi.Bazaar org.gnome.Software system-software-install softwarecenter
 pick io.github.ublue_os.yafti_gtk help-about system-help
-pick org.gnome.DiskUtility drive-harddisk gnome-disks harddrive
+pick org.gnome.DiskUtility gparted disk-check drive-harddisk # v7.7: the app-style disk icon; drive-harddisk is a dark glyph, lost on the dark taskbar (#40)
 # System apps from the one We10X set, whatever the launcher asks for (Breeze and Papirus names fall back to We10X's own)
 pick accessories-calculator calculator accessories-calculator
 pick utilities-terminal terminal utilities-terminal
