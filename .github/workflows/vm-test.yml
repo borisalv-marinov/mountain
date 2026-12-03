@@ -1443,6 +1443,10 @@ jobs:
           chk "web: a Wi-Fi sign-in page gets the network's DNS, then Quad9 again" 0 "/usr/libexec/mountain-dns auto PORTAL >/dev/null; a=\$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager GlobalDnsConfiguration); /usr/libexec/mountain-dns auto FULL >/dev/null; b=\$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager GlobalDnsConfiguration | grep -c 9.9.9.9); echo \"portal=[\$a] full=\$b\"" '^portal=\[a\{sv\} 0\] full=1$'
           chk "web: NetworkManager notices Wi-Fi sign-in pages (connectivity check on)" 0 "NetworkManager --print-config 2>/dev/null | sed -n '/^\[connectivity\]/,/^\[/p' | grep -E '^(uri|enabled)=' | paste -sd' '" 'uri=http'
           chk "web: Firefox sees Safe Browsing locked on (from inside its sandbox)" 0 "$LT flatpak run --command=cat org.mozilla.firefox /app/etc/firefox/policies/policies.json 2>&1 | grep -c '\"Status\": \"locked\"'" '^[1-9]'
+          # v7.8 privacy (macOS's orange dot, Windows' taskbar mic icon): a program recording shows the microphone on the taskbar
+          R "$LT sh -c '(timeout 10 pw-record /tmp/mt-mic.wav >/dev/null 2>&1 &)'" || true; sleep 5; shot privacy-mic-in-use
+          chk "privacy: microphone in use shows on the taskbar (INFO until the VM's audio source is known)" 2 "$LT sh -c 'for i in \$(qdbus6 org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher.RegisteredStatusNotifierItems); do s=\${i%%/*}; qdbus6 \$s /\${i#*/} org.kde.StatusNotifierItem.Title; done' 2>&1 | paste -sd'|'; $LT pactl list short source-outputs 2>/dev/null | wc -l" '.'
+          R "rm -f /tmp/mt-mic.wav" || true
           fi # part security
           
           if part attack; then
