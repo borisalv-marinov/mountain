@@ -19,9 +19,31 @@ on:
     - cron: "30 1 * * *"
 
 jobs:
-  vm:
-    name: Boot image in VM
+  # v7.7: the full run is split into parallel VMs, one per group of parts (about 2 h one after another, under 1 h side by
+  # side; free on a public repository). Every group runs the shared rows (sign-in, setup, perf, stability, shutdown) too.
+  # Parts that depend on each other stay together: taskmgr+session (Startup apps row), rollback+greenboot (reboot order).
+  # The full run passes only when every group passes, so it still counts for a merge; a quick run (inputs.parts) never does.
+  plan:
+    name: Plan the VM groups
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.p.outputs.groups }}
+      mode: ${{ steps.p.outputs.mode }}
+    steps:
+      - id: p
+        env:
+          QUICK: ${{ inputs.parts }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "${QUICK// }" ]; then g=$(jq -cn --arg p "$QUICK" '[$p]'); m=quick
+          elif [ "$EVENT" = schedule ]; then g='["security","attack","rollback greenboot"]'; m=suite
+          else g='["gui apps","taskmgr session","security","attack hardware","startapps redraw","rollback greenboot"]'; m=full; fi
+          echo "groups=$g" >> "$GITHUB_OUTPUT"; echo "mode=$m" >> "$GITHUB_OUTPUT"; echo "$m: $g"
+
+  vm:
+    name: VM (${{ matrix.parts }})
+    needs: plan
     runs-on: ubuntu-24.04 # 26.04 denies bib mounts
     timeout-minutes: 220 # v7.4 security rows add ~30 min (greenboot reboots); ~85 min of checks + up to ~25 min of test-only hardware installs (hwsim.sh) + ~25 min opening every Start app
     permissions:
@@ -31,10 +53,12 @@ jobs:
       fail-fast: false
       matrix:
         image: [mountain] # NVIDIA can't be tested without a GPU
+        parts: ${{ fromJSON(needs.plan.outputs.groups) }}
     env:
       IMG: ${{ matrix.image }}
       BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
-      PARTS: ${{ inputs.parts || (github.event_name == 'schedule' && 'security attack rollback greenboot') || '' }}
+      PARTS: ${{ matrix.parts }}
+      MODE: ${{ needs.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 # tests/vm: user-view checks (OCR, window census, every Start app)
         with:
@@ -171,7 +195,11 @@ jobs:
           # quick re-check (input parts): run only the named parts; setup, perf data, the stability rows and the shutdown always run
           part() { [ -z "${PARTS// }" ] || [[ " $PARTS " == *" $1 "* ]]; }
           for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
-          [ -z "${PARTS// }" ] || { [ "$GITHUB_EVENT_NAME" = schedule ] && QL="security suite" || QL="quick run"; echo "| $QL: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md; }
+          case $MODE in # full: one group of the parallel full run (counts for a merge only when every group passes)
+            full) echo "| full run, group: $PARTS (the other groups run in parallel VMs) | INFO | all groups must pass |" >> report.md ;;
+            suite) echo "| security suite, group: $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md ;;
+            *) [ -z "${PARTS// }" ] || echo "| quick run: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md ;;
+          esac
 
           if ! wait_ssh 600; then
             echo "| SSH up within 10 min | FAIL | never came up |" >> report.md
@@ -1769,7 +1797,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: vm-test-report
+          name: vm-test-report-${{ strategy.job-index }} # one per parallel group
           path: |
             /home/runner/vm/report.md
             /home/runner/vm/*.png
