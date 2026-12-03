@@ -18,6 +18,14 @@ gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 pdf=$(find /usr/share/icons/breeze-dark /usr/share/icons/breeze -path '*/mimetypes/64/application-pdf.svg' -print -quit)
 [[ -n $pdf ]] || { echo "app-icons: Breeze PDF icon not found"; exit 1; }
 find /usr/share/icons/We10X* \( -name 'okular.*' -o -name 'org.kde.okular.*' \) -print0 | while IFS= read -r -d '' f; do rm -f "$f"; ln -sf "$pdf" "${f%.*}.svg"; done
+# v7.7 (#43): We10X's "window-close" is a filled red circle (notification close buttons, dialog Close buttons); Windows 11
+# shows a plain ×. Use Breeze's plain × (dark-theme variant), at the same size where Breeze has one.
+x=$(find /usr/share/icons/breeze-dark -path '*/actions/*' -name 'window-close.svg' -print -quit)
+[[ -n $x ]] || { echo "app-icons: Breeze window-close icon not found"; exit 1; }
+find /usr/share/icons/We10X* \( -name 'window-close.*' -o -name 'window-close-symbolic.*' \) -print0 | while IFS= read -r -d '' f; do
+  sz=$(basename "$(dirname "$f")"); b=$(find /usr/share/icons/breeze-dark/actions/"$sz" -name 'window-close.svg' -print -quit 2>/dev/null)
+  rm -f "$f"; ln -sf "${b:-$x}" "${f%.*}.svg"
+done
 # Windows-style folders: places folders (Documents, Pictures...) that We10X lacks in a size become its plain folder, not Breeze's.
 for d in $(find /usr/share/icons/We10X-dark -name folder.svg -xtype f -printf '%h
 '); do

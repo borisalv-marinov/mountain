@@ -1397,6 +1397,8 @@ check_phase49() { # v7.7 download gate: a program from the internet runs only af
     matchpathcon -m dir /var/home/someone/Downloads | grep -q ':mountain_download_t:' || fail "Downloads is not labelled for the gate"
     [[ $(systemctl is-enabled mountain-gate.service 2>/dev/null) == enabled ]] || fail "mountain-gate.service not enabled"
     assert_grep 'Mountain: icon and title above the preview' /usr/share/kwin/tabbox/thumbnail_grid/contents/ui/main.qml # Alt+Tab
+    c=$(find /usr/share/icons/We10X-dark -name 'window-close.svg' -print -quit) # #43: a plain ×, not We10X's red circle
+    [[ -n $c && $(readlink -f "$c") == /usr/share/icons/breeze-dark/* ]] || fail "window-close is not Breeze's plain × ($c)"
     for u in plasma-gmenudbusmenuproxy plasma-baloorunner; do # v7.7 RAM: helpers Mountain never uses
       [[ $(readlink /etc/systemd/user/$u.service) == /dev/null ]] || fail "$u not masked"
     done
