@@ -1,0 +1,4 @@
+#!/bin/sh
+# Mountain web protection: back to the network's own DNS while a Wi-Fi sign-in page is up, Quad9 again once online
+[ "$2" = connectivity-change ] || exit 0
+exec /usr/libexec/mountain-dns auto "$CONNECTIVITY_STATE"

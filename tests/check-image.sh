@@ -1407,6 +1407,26 @@ check_phase49() { # v7.7 download gate: a program from the internet runs only af
   fi
 }
 
+check_phase50() { # v7.8 web protection: dangerous sites blocked for every app (Quad9 DNS), Firefox's own protection locked on
+  local X=${MOUNTAIN_ROOT:-}
+  bash -n $X/usr/libexec/mountain-dns || fail "mountain-dns has a syntax error"
+  assert_grep '^SERVERS=(9.9.9.9 149.112.112.112 2620:fe::fe 2620:fe::9)$' $X/usr/libexec/mountain-dns
+  assert_grep 'PORTAL|LIMITED) off' $X/usr/libexec/mountain-dns # Wi-Fi sign-in pages keep working
+  assert_grep 'exec /usr/libexec/mountain-dns auto "$CONNECTIVITY_STATE"' $X/usr/lib/NetworkManager/dispatcher.d/60-mountain-dns
+  assert_grep '^DNSOverTLS=opportunistic$' $X/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf
+  assert_grep '^ExecStart=/usr/libexec/mountain-dns on$' $X/usr/lib/systemd/system/mountain-dns.service
+  assert_grep '^\[connectivity\]$' $X/usr/lib/NetworkManager/conf.d/19-mountain-connectivity.conf
+  python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["policies"]; assert p["Preferences"]["browser.safebrowsing.malware.enabled"]["Status"]=="locked"; assert p["HttpsOnlyMode"]=="enabled"' \
+    $X/usr/share/mountain/firefox/policies.json || fail "Firefox protection policies missing or invalid"
+  assert_grep 'org.mozilla.firefox.systemconfig' $X/usr/libexec/mountain-flatpak-policy
+  if [[ -z $X ]]; then
+    for f in /usr/libexec/mountain-dns /usr/lib/NetworkManager/dispatcher.d/60-mountain-dns; do [[ -x $f ]] || fail "$f not executable"; done
+    [[ $(systemctl is-enabled mountain-dns.service 2>/dev/null) == enabled ]] || fail "mountain-dns.service not enabled"
+  else
+    assert_grep '^        - mountain-dns.service' recipes/common.yml
+  fi
+}
+
 phases=$(declare -F | awk '{print $3}' | grep -E '^check_phase[0-9]+$' | sort -V)
 [[ -n $phases ]] || fail "no check_phase functions found"
 for fn in $phases; do "$fn"; done

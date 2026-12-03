@@ -102,6 +102,7 @@ modules:
         - mountain-virus-definitions-auto.timer # virus definitions download by themselves: a minute after start, then daily (owner, 21 Nov)
         - mountain-app-updates.timer # Flatpak apps (all browsers) update once a day, quietly, not on metered networks
         - mountain-gate.service # tells you when a downloaded program was blocked, with a Trust button
+        - mountain-dns.service # v7.8 web protection: Quad9 for every app, the network's DNS while a Wi-Fi sign-in page is up
         - mountain-protect-guard.service # root service: Active Protection stopped, frozen or paused by a program (not the admin password) is put back within 5 s
       disabled:
         - input-remapper.service # controller remapping daemon (~90 MB); advanced users can enable it

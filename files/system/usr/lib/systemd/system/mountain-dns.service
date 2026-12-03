@@ -1,0 +1,11 @@
+[Unit]
+Description=Mountain: block known malware and phishing websites for every app (Quad9 DNS)
+After=NetworkManager.service
+Requires=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/mountain-dns on
+
+[Install]
+WantedBy=multi-user.target
