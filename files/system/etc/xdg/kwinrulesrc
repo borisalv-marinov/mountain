@@ -1,8 +1,8 @@
 # File Explorer opens 1100x700 (Dolphin's own first size is 640 px wide: one icon column, breadcrumb and search pushed off the toolbar).
 # Apply initially (sizerule=3): the user can still resize; only normal windows (types=1), not dialogs.
 [General]
-count=5
-rules=mountain-explorer-size,mountain-emoji,mountain-settings-identity,mountain-settings-identity-bg,mountain-settings-focus
+count=7
+rules=mountain-explorer-size,mountain-emoji,mountain-settings-identity,mountain-settings-identity-bg,mountain-settings-focus,mountain-run-identity,mountain-shutdown-identity
 
 [mountain-explorer-size]
 Description=File Explorer default size
@@ -61,3 +61,22 @@ title=Settings
 titlematch=1
 fsplevel=0
 fsplevelrule=2
+
+# v7.7: Run and Shut Down showed plasmawindowed's generic icon on the taskbar; they get their own (English and Bulgarian titles)
+[mountain-run-identity]
+Description=Run shows as Run on the taskbar
+wmclass=plasmawindowed
+wmclassmatch=2
+title=^(Run|Изпълнение)$
+titlematch=3
+desktopfile=org.mountain.run
+desktopfilerule=2
+
+[mountain-shutdown-identity]
+Description=Shut Down shows its power icon on the taskbar
+wmclass=plasmawindowed
+wmclassmatch=2
+title=^(Shut Down Mountain|Изключване на Mountain)$
+titlematch=3
+desktopfile=org.mountain.shutdown
+desktopfilerule=2
