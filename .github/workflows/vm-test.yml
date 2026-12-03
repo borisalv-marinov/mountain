@@ -246,8 +246,12 @@ jobs:
           # wait for boot to settle first: moving /var/home while first-boot jobs write into it failed silently (no snapshots)
           R "timeout 300 systemctl is-system-running --wait >/dev/null 2>&1; true"
           # as its own unit on the VM: a dropped ssh connection ("Connection reset by peer") once cut the move off halfway
-          for _ in 1 2 3; do R "btrfs subvolume show /var/home >/dev/null 2>&1 || systemctl -q is-active mt-homesv || systemd-run --quiet --unit=mt-homesv bash -c 'mv /var/home /var/home.old && btrfs subvolume create /var/home && cp -a /var/home.old/. /var/home/ && rm -rf /var/home.old && restorecon -R /var/home'" && break; sleep 10; done
-          for _ in $(seq 150); do R "! systemctl -q is-active mt-homesv" && break; sleep 2; done
+          # bazzite-hardware-setup may reboot the VM once on first boot (seen: "shutdown.target has 'start' job queued"): retry until done
+          for _ in 1 2 3 4 5 6; do
+            R "timeout 300 systemctl is-system-running --wait >/dev/null 2>&1; [ \$(stat -c %i /var/home) = 256 ] || systemctl -q is-active mt-homesv || systemctl reset-failed mt-homesv 2>/dev/null; [ \$(stat -c %i /var/home) = 256 ] || systemctl -q is-active mt-homesv || systemd-run --quiet --unit=mt-homesv bash -c 'mv /var/home /var/home.old && btrfs subvolume create /var/home && cp -a /var/home.old/. /var/home/ && rm -rf /var/home.old && restorecon -R /var/home'" || true
+            for _ in $(seq 150); do R "! systemctl -q is-active mt-homesv" && break; sleep 2; done
+            R "[ \$(stat -c %i /var/home) = 256 ]" && break; sleep 20
+          done
           chk "/var/home is a Btrfs subvolume (Previous versions need it)" 1 "stat -c %i /var/home" '^256$'
 
           chk "os-release" 1 "grep PRETTY_NAME /etc/os-release" 'Mountain \(based on Bazzite\)'
