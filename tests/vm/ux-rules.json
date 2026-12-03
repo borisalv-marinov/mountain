@@ -18,6 +18,8 @@
   "start-search-.*|search-settings|ux-search-.*": {"ocr_quality": true},
   "every-(?!com[.]brave[.]Browser$|org[.]kde[.]spectacle$|mountain-(xboxcloud|geforcenow|boosteroid)$).*": {"dark_window": true},
   "every-(io[.]github[.]kolunmi[.]Bazaar|net[.]lutris[.]Lutris|org[.]gnome[.]DiskUtility|io[.]github[.]ublue_os[.]yafti_gtk)": {"dark_window": 0.12},
+  "every-.*|fhd-every-.*": {"above_taskbar": 48},
+  "_above_taskbar": "v7.7: an app window must open above the taskbar (48 px at scale 1), unless maximized or full screen: VS Code opened 800 px tall and hid its bottom bar",
   "notification-stack-expired": {"must_not_read": ["Test notification"]},
   "toast-pointer-away": {"must_not_read": ["Pointer toast test"]},
   "security-home|security-protection-history": {"must_not_read": ["It was moved to quarantine"]},

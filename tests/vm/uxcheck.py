@@ -92,6 +92,15 @@ def run(shots, rules):
                         ok = lum <= lim
                         rows.append(("window is dark: %s" % name, "PASS" if ok else "FAIL", "median luminance %.2f (<= %.2f) %s" % (lum, lim, json.load(open(meta)).get("class", ""))))
                         fails += not ok
+            if checks.get("above_taskbar"):  # px the taskbar reserves: a window ends above it, unless maximized or full screen
+                meta = os.path.join(shots, f[:-4] + ".json")
+                geo = json.load(open(meta)).get("geom") if os.path.exists(meta) else None
+                if geo:
+                    x, y, w, h = geo
+                    top = img.height - checks["above_taskbar"]
+                    ok = y + h <= top or (w >= img.width and h >= img.height)  # full screen (games, Snipping Tool) covers it on purpose
+                    rows.append(("window ends above the taskbar: %s" % name, "PASS" if ok else "FAIL", "bottom %d, taskbar from %d" % (y + h, top)))
+                    fails += not ok
             if checks.get("ocr_quality"):
                 words = [l.split("\t") for l in ocr(img, tsv=True).splitlines()[1:]]
                 words = [(float(w[10]), w[11]) for w in words if len(w) > 11 and len(w[11].strip()) >= 3]
