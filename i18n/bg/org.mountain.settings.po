@@ -820,8 +820,8 @@ msgstr "Натиснете Win+G в игра за FPS и производите�
 msgid "Preview of your desktop"
 msgstr "Преглед на работния плот"
 
-msgid "Previous versions: %1 saved copies of your files, taken every hour. Newest: %2"
-msgstr "Предишни версии: %1 запазени копия на файловете ви, правени всеки час. Най-новото: %2"
+msgid "Saved copies of your files (Previous versions): %1, taken every hour. Newest: %2"
+msgstr "Запазени копия на файловете ви (Предишни версии): %1, правени всеки час. Най-новото: %2"
 
 msgid "Print test page"
 msgstr "Печат на пробна страница"

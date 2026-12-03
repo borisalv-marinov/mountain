@@ -52,7 +52,7 @@ GlassCard {
             }
             GText {
                 Layout.fillWidth: true
-                text: card.details
+                text: card.details.replace(/: (\d)/g, ": $1") // "In quarantine: 0" never leaves the 0 alone on the next line (translations too)
                 dim: true
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
@@ -60,7 +60,7 @@ GlassCard {
             GText {
                 Layout.fillWidth: true
                 visible: card.details2 !== ""
-                text: card.details2
+                text: card.details2.replace(/: (\d)/g, ": $1")
                 dim: true
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone

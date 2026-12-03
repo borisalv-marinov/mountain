@@ -179,7 +179,7 @@ ColumnLayout {
             level: sec.lvSnap
             details: sec.v("snapshots") === "off"
                      ? i18n("Off: Previous versions need the standard disk layout the installer creates.")
-                     : i18n("Previous versions: %1 saved copies of your files, taken every hour. Newest: %2", sec.v("snapshots", "0"), sec.v("snapshot_last") || i18n("none yet"))
+                     : i18n("Saved copies of your files (Previous versions): %1, taken every hour. Newest: %2", sec.v("snapshots", "0"), sec.v("snapshot_last") || i18n("none yet"))
                        + "\n" + i18n("Programs can't change or delete them. To restore, copy a file back from File Explorer › Previous versions.")
             tech: i18n("Read-only Btrfs snapshots of /var/home in /var/home/.snapshots.")
             buttons: [
