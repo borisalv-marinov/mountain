@@ -892,6 +892,8 @@ jobs:
           SH
           R "cat > /tmp/pss.sh" < pss.sh
           echo "| memory by program, idle (PSS) | INFO | $(R 'bash /tmp/pss.sh') |" >> report.md
+          chk "unused helpers are not running (menu proxy, file-index search)" 0 "pgrep -u looktest 'gmenudbusmenu|baloorunner' || echo none" '^none$'
+          chk "icon of File Explorer's details-pane button (diagnostic)" 2 "for n in documentinfo dialog-information view-sidetree; do printf '%s=%s ' \$n \$(find /usr/share/icons/We10X-dark /usr/share/icons/We10X -name \"\$n.svg\" 2>/dev/null | head -1); done" '.'
 
           # app open time: QMP-free launch, ms until the first changed frame (cold, then warm)
           opent "File Explorer" dolphin dolphin
@@ -1341,11 +1343,13 @@ jobs:
           chk "gate: programs not from the internet run as before" 0 "$(TL 'cp /usr/bin/true ~/Projects/mt-gate-own && ~/Projects/mt-gate-own; echo rc=$?; rm -f ~/Projects/mt-gate-own')" 'rc=0'
           sleep 5
           chk "gate: the watcher noticed and told the user" 0 "journalctl -u mountain-gate -b --no-pager | grep -E 'blocked /.*/looktest/(Downloads/mt-gate-test|mt-gate-moved) \(user looktest\)' | tail -1" 'blocked'
-          chk "gate: the message is on screen with a Trust button" 0 "pgrep -u looktest -af 'notify-send.*Mountain blocked a downloaded program' | head -1" 'notify-send'
+          R "$(TL 'cp /usr/bin/true ~/Downloads/mt-gate-msg && chmod +x ~/Downloads/mt-gate-msg; ~/Downloads/mt-gate-msg')" || true; sleep 4 # a fresh block: the message lasts 30 s
+          shot gate-blocked-message
+          chk "gate: the message is on screen with a Trust button" 0 "pgrep -u looktest -af 'notify-send.*trust=Trust it.*Mountain blocked a downloaded program' | head -1" 'notify-send'
           R "$LT dbus-send --session --type=method_call --dest=org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification uint32:\$(cat /run/user/$LU/mountain-gate.id)" || true
           chk "gate: Trust (virus scan first) lets it run" 0 "$LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?')" 'trust=ok.*rc=0'
           chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
-          R "pkill -u looktest -f 'mountain-gate blocked'; rm -rf ~looktest/mt-gate-moved ~looktest/Downloads/MtGame ~looktest/Downloads/mt-gate-lib.so" || true
+          R "pkill -u looktest -f 'mountain-gate blocked'; rm -rf ~looktest/mt-gate-moved ~looktest/Downloads/mt-gate-msg ~looktest/Downloads/MtGame ~looktest/Downloads/mt-gate-lib.so" || true
           fi # part security
           
           if part attack; then

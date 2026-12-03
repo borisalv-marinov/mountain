@@ -1390,7 +1390,11 @@ check_phase49() { # v7.7 download gate: a program from the internet runs only af
     semodule -l | grep -qx mountain-gate || fail "SELinux module mountain-gate not loaded"
     matchpathcon -m dir /var/home/someone/Downloads | grep -q ':mountain_download_t:' || fail "Downloads is not labelled for the gate"
     [[ $(systemctl is-enabled mountain-gate.service 2>/dev/null) == enabled ]] || fail "mountain-gate.service not enabled"
+    for u in plasma-gmenudbusmenuproxy plasma-baloorunner; do # v7.7 RAM: helpers Mountain never uses
+      [[ $(readlink /etc/systemd/user/$u.service) == /dev/null ]] || fail "$u not masked"
+    done
   else
+    for u in plasma-gmenudbusmenuproxy plasma-baloorunner; do assert_grep "^        - $u.service" recipes/common.yml; done
     assert_grep '^      - download-gate.sh' recipes/common.yml
     assert_grep 'mountain-gate.service' recipes/common.yml
   fi

@@ -46,12 +46,13 @@ trust() {
 blocked() { # PATH: tell the user, offer Trust (waits for the click in the background of the watcher)
   local p=$1 t a id last=${XDG_RUNTIME_DIR:-/tmp}/mountain-gate.id r=()
   t=$(target "$p")
-  # stays until answered (critical); a newer block replaces the older message; its id is kept so it can be closed (tests)
+  # 30 s on screen (Mountain never uses never-ending critical toasts; right-click "Trust this program" works later too);
+  # a newer block replaces the older message; its id is kept so it can be closed (tests)
   [[ $(cat "$last" 2>/dev/null) =~ ^[0-9]+$ ]] && r=(-r "$(cat "$last")")
-  a=$(notify-send -a "Security" -i security-medium -h string:desktop-entry:org.mountain.security -u critical "${r[@]}" -p \
+  a=$(notify-send -a "Security" -i security-medium -h string:desktop-entry:org.mountain.security -t 30000 "${r[@]}" -p \
         --action=trust="Trust it" --action=keep="Keep blocked" --wait \
         "Mountain blocked a downloaded program" \
-        "$(basename -- "$p") came from the internet and has not been allowed yet. Trust it only if you know where it came from." 2>/dev/null |
+        "$(basename -- "$p") came from the internet and has not been allowed yet. Trust it only if you know where it came from. Later: right-click it, Trust this program." 2>/dev/null |
       { read -r id; echo "$id" > "$last"; cat; })
   [[ $a == trust ]] && trust "$t"
   return 0

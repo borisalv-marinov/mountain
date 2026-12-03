@@ -115,6 +115,8 @@ modules:
         - mountain-app-updates.timer # the user's own Flatpak apps, same rules
       masked:
         - kunifiedpush-distributor.service # push notifications for KDE apps Mountain doesn't ship
+        - plasma-gmenudbusmenuproxy.service # v7.7 RAM: global-menu proxy; Mountain's apps keep menus in their windows (~28 MB)
+        - plasma-baloorunner.service # v7.7 RAM: file-index search for KRunner; indexing is off, so it never finds anything (~70 MB)
 
   - type: initramfs # boot splash watermark lives in the initramfs
 

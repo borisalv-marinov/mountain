@@ -371,7 +371,7 @@ text.toggle.inactive.color=#FFFFFF
 frame=false
 interior=false
 indicator.element=splitter-grip
-indicator.size=16
+indicator.size=0
 
 [Scrollbar]
 inherits=PanelButtonCommand

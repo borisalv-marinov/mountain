@@ -106,6 +106,7 @@ GlassCard {
         }
         GlassButton {
             text: i18n("Add device")
+            Layout.leftMargin: 20 // in line with the row text above (SettingRow: 6 px + 14 px spacing)
             enabled: bt.hasAdapter
             opacity: enabled ? 1 : 0.5
             onClicked: app.page = "bluetooth"
