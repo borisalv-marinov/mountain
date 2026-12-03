@@ -479,6 +479,9 @@ jobs:
           PS0=$(R "echo \$(pgrep -u looktest -x plasmashell),\$(pgrep -u looktest -x kwin_wayland)") # no silent restarts allowed
           echo "session pids: $PS0"
           chk "taskbar empty space is Mountain's (right-click = Task Manager)" 0 "grep -c 'plugin=org.mountain.taskbarspace' ~looktest/.config/plasma-org.kde.plasma.desktop-appletsrc" '^[1-9]'
+          # Start's bottom corners are square and its bottom hides behind the dock when Plasma does not treat the dock as floating
+          # (popups then get no gap and lose the border facing the panel): ask plasmashell itself
+          chk "taskbar: Plasma reports it floating (Start keeps its rounded bottom)" 2 "$LT qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript 'panels().forEach(p => print(p.location + \" floating=\" + p.floating + \" \"))' 2>&1" '.'
           chk "taskbar floats like a Mac dock (v7.7)" 0 "f=\$(grep -h '^floating=' ~looktest/.config/plasmashellrc | sort -u | paste -sd' '); echo \${f:-default}" '^(floating=1|default)$'
           chk "looktest session running" 0 "loginctl list-sessions --no-legend | grep looktest" 'looktest'
           RAM=$(R "free -m | awk '/Mem:/{print \$3}'")
