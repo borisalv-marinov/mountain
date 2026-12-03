@@ -61,6 +61,8 @@ jobs:
         run: bash tests/test-workflow-pins.sh
       - name: Test download gate helper (refusal lines, what Trust allows)
         run: bash tests/test-download-gate.sh
+      - name: Test the "updates stopped" warning
+        run: bash tests/test-update-age.sh
       - name: Test snapshot keep rule
         run: bash tests/test-snapshot-prune.sh
       - name: Mountain's own windows have Bulgarian (catalogs built, no English text outside i18n)
@@ -112,6 +114,9 @@ jobs:
         uses: blue-build/github-action@c295af864f2802fc6aea227507af43d35823db81 # v1.13
         with:
           skip_checkout: true
+          # v7.7 (problem list #65): the BlueBuild CLI that builds and signs the image is pinned, not the floating "v0.9";
+          # raise it on purpose (read its release notes), like the action SHA above
+          cli_version: v0.9.42
           recipe: ${{ matrix.recipe }}
           cosign_private_key: ${{ secrets.SIGNING_SECRET }}
           registry_token: ${{ github.token }}

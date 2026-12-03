@@ -1386,6 +1386,10 @@ check_phase49() { # v7.7 download gate: a program from the internet runs only af
   assert_grep 'ExecStart=/usr/libexec/mountain-gate watch' $X/usr/lib/systemd/system/mountain-gate.service
   assert_grep '^Exec=/usr/libexec/mountain-gate trust %F$' $X/usr/share/kio/servicemenus/mountain-trust.desktop
   assert_grep 'chcon -t mountain_download_t "$dl"' $X/usr/libexec/mountain-user-setup
+  # v7.7: "updates stopped" warning (daily user timer)
+  assert_grep 'ExecStart=/usr/libexec/mountain-update-age' $X/usr/lib/systemd/user/mountain-update-age.service
+  bash -n $X/usr/libexec/mountain-update-age || fail "mountain-update-age has a syntax error"
+  if [[ -n $X ]]; then assert_grep 'mountain-update-age.timer' recipes/common.yml; fi
   if [[ -z $X ]]; then # built image: the module is in the policy, Downloads gets the label, the watcher runs
     semodule -l | grep -qx mountain-gate || fail "SELinux module mountain-gate not loaded"
     matchpathcon -m dir /var/home/someone/Downloads | grep -q ':mountain_download_t:' || fail "Downloads is not labelled for the gate"

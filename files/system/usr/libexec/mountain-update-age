@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# v7.7 (problem list #74): tell the user when this PC has stopped getting Mountain updates. Builds run daily; a running
+# system older than 21 days means updates stopped (offline for weeks, a broken build, GitHub paused the daily job) or a
+# downloaded update is waiting for a restart. At most one message every 3 days. Runs as the user (daily timer + sign-in).
+#   mountain-update-age [--print]   --print: only print "age=N staged=yes|no say=..." (tests, Settings)
+# Test hooks: MOUNTAIN_OS_RELEASE, MOUNTAIN_TODAY (YYYYMMDD), MOUNTAIN_STAGED (yes|no), MOUNTAIN_STATE.
+set -uo pipefail
+osr=${MOUNTAIN_OS_RELEASE:-/usr/lib/os-release}
+build=$(sed -n 's/^MOUNTAIN_BUILD="\([0-9]\{8\}\)"$/\1/p' "$osr" 2>/dev/null)
+[[ -n $build ]] || exit 0 # not a Mountain build: nothing to judge
+today=${MOUNTAIN_TODAY:-$(date -u +%Y%m%d)}
+age=$(( ( $(date -u -d "$today" +%s) - $(date -u -d "$build" +%s) ) / 86400 ))
+staged=${MOUNTAIN_STAGED:-}
+[[ -n $staged ]] || { rpm-ostree status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin)["deployments"]; sys.exit(0 if any(x.get("staged") for x in d) else 1)' && staged=yes || staged=no; }
+say=
+if (( age > 21 )); then
+  if [[ $staged == yes ]]; then say="A Mountain update is ready. Restart your PC to finish installing it."
+  else say="Mountain has not updated for $age days. Connect to the internet and leave the PC on for a while. If this message comes back, updates may have stopped: check Settings > Updates."; fi
+fi
+[[ ${1:-} == --print ]] && { echo "age=$age staged=$staged say=${say:-none}"; exit 0; }
+[[ -n $say ]] || exit 0
+mark=${MOUNTAIN_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/mountain}/update-age-told
+[[ -f $mark ]] && (( $(date +%s) - $(stat -c %Y "$mark") < 3 * 86400 )) && exit 0
+mkdir -p "${mark%/*}" && touch "$mark"
+notify-send -a "Updates" -i system-software-update -h string:desktop-entry:org.mountain.settings "Mountain updates" "$say" 2>/dev/null
+exit 0

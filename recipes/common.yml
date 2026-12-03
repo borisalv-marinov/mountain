@@ -113,6 +113,7 @@ modules:
         - mountain-protect.service # Active Protection: real-time, local-only, light (watcher only; scans on demand)
         - mountain-gamemode.service # Game Mode: full power while a game runs (one pgrep every 5 s)
         - mountain-app-updates.timer # the user's own Flatpak apps, same rules
+        - mountain-update-age.timer # v7.7: tells you when the PC has stopped getting updates (older than 21 days)
       masked:
         - kunifiedpush-distributor.service # push notifications for KDE apps Mountain doesn't ship
         - plasma-gmenudbusmenuproxy.service # v7.7 RAM: global-menu proxy; Mountain's apps keep menus in their windows (~28 MB)
