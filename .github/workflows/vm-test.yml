@@ -447,6 +447,9 @@ jobs:
           QM move $((W-58)) $((H-58)); sleep 3; shot login-power-tooltip # review crop: bottom right, tooltip corners over the wallpaper
           QM click $((W-58)) $((H-58)); sleep 2; shot login-power-menu # Windows: power at the bottom right (Sleep, Restart, Shut down)
           QM key esc; sleep 1; QM click 640 200; sleep 1
+          # v7.7: a light band along the top edge of the sign-in clock view (vm-test 47049133118: 183 at the top row, 56 at 30 px).
+          # Brightness of the top rows of the first sign-in shot and of the shipped background image itself (diagnostic).
+          echo "| sign-in top edge brightness (rows 0/4/8/14/30) | INFO | shot: $(python3 -c "import glob;from PIL import Image;a=Image.open(sorted(glob.glob('shots/*-login-lock.png'))[0]).convert('L');print([a.getpixel((640,y)) for y in (0,4,8,14,30)])" 2>&1 | tail -1) image: $(R "base64 -w0 /usr/share/mountain/wallpaper.png" | base64 -d > wp.png 2>/dev/null; python3 -c "from PIL import Image;a=Image.open('wp.png').convert('L');w,h=a.size;print(w,h,[a.getpixel((w//2,y)) for y in (0,6,12,20,40)])" 2>&1 | tail -1) |" >> report.md
           QM type wrongpass; QM key ret; sleep 5; shot login-wrong
           QM type $LPW; QM key ret
           LT0=$(date +%s); LTD="never"

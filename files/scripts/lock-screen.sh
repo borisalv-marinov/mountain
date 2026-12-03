@@ -78,7 +78,7 @@ patch('SessionManagementScreen.qml', [
     ('        ColumnLayout {\n            Layout.minimumHeight: implicitHeight\n',
      '''        ColumnLayout { // Mountain: wrong password message
             visible: root.mtWrongPassword
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 16
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 26 // v7.7: one line (16 broke it as "Try / again.")
             Layout.alignment: Qt.AlignHCenter
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
@@ -122,7 +122,8 @@ pairs = [
      """    property alias actionItemsVisible: actionItemsLayout.visible
 
     // Mountain: the actions as a power menu at the bottom right of the screen, as Windows
-    readonly property var mtActions: Array.from(actionItemsLayout.children).filter(b => b.visible && b.text)
+    // v7.7: no "Other..." (sign in as an unlisted user): Windows' power menu is Sleep, Shut down, Restart only
+    readonly property var mtActions: Array.from(actionItemsLayout.children).filter(b => b.visible && b.text && !/^(Other|Друг)/.test(b.text.replace(/&/g, "")))
     PlasmaComponents3.ToolButton {
         id: mtPower
         parent: root.Window.window ? root.Window.window.contentItem : root
