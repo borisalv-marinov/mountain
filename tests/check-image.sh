@@ -1413,8 +1413,10 @@ check_phase49() { # v7.7 download gate: a program from the internet runs only af
 check_phase50() { # v7.8 web protection: dangerous sites blocked for every app (Quad9 DNS), Firefox's own protection locked on
   local X=${MOUNTAIN_ROOT:-}
   bash -n $X/usr/libexec/mountain-dns || fail "mountain-dns has a syntax error"
-  assert_grep '^SERVERS=(9.9.9.9 149.112.112.112 2620:fe::fe 2620:fe::9)$' $X/usr/libexec/mountain-dns
-  assert_grep 'PORTAL|LIMITED) off' $X/usr/libexec/mountain-dns # Wi-Fi sign-in pages keep working
+  assert_grep '^DNS=9.9.9.9#dns.quad9.net ' $X/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf
+  assert_grep '^Domains=~.$' $X/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf # every name to Quad9
+  assert_grep 'PORTAL|LIMITED) \[\[ -e $RUN \]\] || off' $X/usr/libexec/mountain-dns # Wi-Fi sign-in pages keep working
+  assert_grep 'up|dhcp4-change|dhcp6-change) exec /usr/libexec/mountain-dns link' $X/usr/lib/NetworkManager/dispatcher.d/60-mountain-dns
   assert_grep 'exec /usr/libexec/mountain-dns auto "$CONNECTIVITY_STATE"' $X/usr/lib/NetworkManager/dispatcher.d/60-mountain-dns
   assert_grep '^DNSOverTLS=opportunistic$' $X/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf
   assert_grep '^ExecStart=/usr/libexec/mountain-dns on$' $X/usr/lib/systemd/system/mountain-dns.service
