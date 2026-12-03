@@ -17,6 +17,13 @@ PlasmoidItem {
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
     function run(cmd) { exec.connectSource("setsid -f " + cmd + " >/dev/null 2>&1"); }
+    // v7.7 (#37): Windows closes Start on any click on the taskbar; the panel never takes focus, so Start's own
+    // close-when-inactive does not fire. Start reports "needs attention" while open and toggles on activated()
+    function closeStart() {
+        const applets = Plasmoid.containment ? Plasmoid.containment.applets : [];
+        for (const a of applets)
+            if (a.pluginName === "menu.11.enhanced" && a.status === PlasmaCore.Types.RequiresAttentionStatus) a.activated();
+    }
 
     P5Support.DataSource {
         id: exec
@@ -32,7 +39,7 @@ PlasmoidItem {
         Layout.preferredWidth: root.expanding ? 1 : root.length
         Layout.maximumWidth: root.expanding ? Number.POSITIVE_INFINITY : root.length
         acceptedButtons: Qt.RightButton
-        onPressed: mouse => { menu.open(mouse.x, mouse.y); mouse.accepted = true; }
+        onPressed: mouse => { root.closeStart(); menu.open(mouse.x, mouse.y); mouse.accepted = true; }
 
         PlasmaExtras.Menu {
             id: menu

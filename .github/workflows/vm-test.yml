@@ -541,6 +541,9 @@ jobs:
           QM type firewall; sleep 3; shot start-search-firewall; QM key esc; sleep 1 # Mountain's Security, no KDE or firewalld pages
           QM move $((1180*W/1280)) $((780*H/800)); sleep 3; shot taskbar-hover-clock; QM move $((640*W/1280)) $((400*H/800))
           QM rclick $((1000*W/1280)) $((780*H/800)); sleep 2; shot taskbar-context-menu; QM key esc; sleep 1
+          # v7.7 (#37): Start was open here; a right-click on the taskbar closes it, as on Windows (the bright wallpaper shows where Start was)
+          SB=$(python3 -c "import glob;from PIL import Image;a=Image.open(sorted(glob.glob('shots/*-taskbar-context-menu.png'))[-1]).convert('L');print(a.getpixel((a.size[0]//2,a.size[1]*5//16)))" 2>&1 | tail -1)
+          [ "${SB:-0}" -gt 120 ] 2>/dev/null && r=PASS || r=FAIL; echo "| Start closes when the taskbar is right-clicked | $r | brightness where Start was: $SB |" >> report.md
           QM key esc; sleep 1 # closes Start too (it stayed open after the search above): the Win key below opens it, never closes it
           QM key meta_l; sleep 3; QM move $((936*W/1280)) $((155*H/800)); sleep 1; shot start-all-pill-hover
           QM click $((936*W/1280)) $((155*H/800)); sleep 2; shot start-all-apps
