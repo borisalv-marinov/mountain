@@ -454,6 +454,13 @@ jobs:
           # v7.7: a light band along the top edge of the sign-in clock view (vm-test 47049133118: 183 at the top row, 56 at 30 px).
           # Brightness of the top rows of the first sign-in shot and of the shipped background image itself (diagnostic).
           echo "| sign-in top edge brightness (rows 0/4/8/14/30) | INFO | shot: $(python3 -c "import glob;from PIL import Image;a=Image.open(sorted(glob.glob('shots/*-login-lock.png'))[0]).convert('L');print([a.getpixel((640,y)) for y in (0,4,8,14,30)])" 2>&1 | tail -1) image: $(R "base64 -w0 /usr/share/mountain/wallpaper.png" | base64 -d > wp.png 2>/dev/null; python3 -c "from PIL import Image;a=Image.open('wp.png').convert('L');w,h=a.size;print(w,h,[a.getpixel((w//2,y)) for y in (0,6,12,20,40)])" 2>&1 | tail -1) |" >> report.md
+          # v7.7 fix (Mountain's blurred picture under the sign-in UI): no edge row may be much brighter than the picture 30 px in
+          EB=$(python3 -c "
+          import glob; from PIL import Image
+          a = Image.open(sorted(glob.glob('shots/*-login-lock.png'))[0]).convert('L'); w, h = a.size
+          worst = max(a.getpixel((x, y)) - a.getpixel((x, 30 if y < 15 else h - 31)) for x in (w // 4, w // 2, 3 * w // 4) for y in list(range(15)) + list(range(h - 15, h)))
+          print(('ok ' if worst <= 25 else 'band ') + str(worst))" 2>&1 | tail -1)
+          [ "${EB%% *}" = ok ] && r=PASS || r=FAIL; echo "| sign-in: no light band along the top or bottom edge | $r | brightest edge row vs 30 px in: +${EB#* } |" >> report.md
           QM type wrongpass; QM key ret; sleep 5; shot login-wrong
           QM type $LPW; QM key ret
           LT0=$(date +%s); LTD="never"
