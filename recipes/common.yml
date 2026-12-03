@@ -70,6 +70,7 @@ modules:
       - hardening.sh
       - protection.sh
       - download-gate.sh # v7.7: downloaded programs run only after you trust them (SELinux)
+      - alttab.sh # v7.7: Alt+Tab shows icon and title above each preview (Windows 11), not an icon over it
 
   - type: default-flatpaks
     configurations:
