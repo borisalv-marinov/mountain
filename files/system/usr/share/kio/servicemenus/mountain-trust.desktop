@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=all/all;
+Actions=trust
+
+[Desktop Action trust]
+Name=Trust this program (allow it to run)
+Name[bg]=Доверявай на тази програма (разреши да се стартира)
+Icon=security-medium
+Exec=/usr/libexec/mountain-gate trust %F

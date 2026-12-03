@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Download gate (v7.7): programs that came from the internet (anything saved in Downloads, even after you move it) do not
+# run until you trust them. The kernel blocks them (SELinux, mountain-gate.cil); this helper tells you and lets you trust one.
+#   mountain-gate watch             root (mountain-gate.service): notice a blocked program and tell the user who owns it
+#   mountain-gate blocked PATH      as the user: the "was blocked" notification with a "Trust it" button
+#   mountain-gate trust PATH...     as the user (right-click "Trust this program" too): virus scan, then allow it to run
+#   mountain-gate status PATH       blocked|trusted for one file
+# A program inside a folder of Downloads (an unpacked game, say) is trusted with its whole folder: its own libraries
+# are gated too, so trusting only the one file would not make it start.
+set -uo pipefail
+label=mountain_download_t
+
+blocked_type() { [[ $(stat -c %C -- "$1" 2>/dev/null) == *":$label:"* ]]; }
+
+# PATH -> what "Trust" allows: the top folder under Downloads that holds it, else the file itself
+target() {
+  local p=$1 dl rel
+  dl=$(xdg-user-dir DOWNLOAD 2>/dev/null); [[ -n $dl && $dl != "$HOME" ]] || dl=$HOME/Downloads
+  if [[ $p == "$dl"/*/* ]]; then rel=${p#"$dl"/}; echo "$dl/${rel%%/*}"; else echo "$p"; fi
+}
+
+note() { notify-send -a "Security" -i "$1" -h string:desktop-entry:org.mountain.security "Mountain Security" "$2" 2>/dev/null; }
+
+trust() {
+  local p out rc=0
+  for p in "$@"; do
+    [[ -e $p && ! -L $p ]] || { echo "not found: $p" >&2; rc=2; continue; }
+    out=$(/usr/libexec/mountain-security scan --no-update "$p" 2>&1)
+    case $out in
+      *av_result=found*) note security-low "$(basename -- "$p") is a threat. It was moved to quarantine and stays blocked."; echo "trust=refused threat"; rc=1; continue ;;
+      *av_result=clean*) ;;
+      *) echo "note=not virus-checked (no definitions yet)" ;; # your choice wins, like Windows' "Run anyway"
+    esac
+    # only what the gate marked: other labels (a mount, a Flatpak's own files) are never touched; find does not follow links
+    if [[ -d $p ]]; then find "$p" -xdev \( -type f -o -type d \) -context "*:$label:*" -exec chcon -t user_home_t -- {} + 2>/dev/null
+    else chcon -t user_home_t -- "$p"; fi
+    if blocked_type "$p" || { [[ -d $p ]] && [[ -n $(find "$p" -xdev -context "*:$label:*" -print -quit 2>/dev/null) ]]; }; then
+      note security-medium "Could not allow $(basename -- "$p")."; echo "trust=failed"; rc=1; continue
+    fi
+    echo "$(date '+%Y-%m-%d %H:%M') Allowed to run: $p" >> "${XDG_DATA_HOME:-$HOME/.local/share}/mountain/scan-history" 2>/dev/null
+    note security-high "$(basename -- "$p") is allowed to run. Open it again."; echo "trust=ok"
+  done
+  return $rc
+}
+
+blocked() { # PATH: tell the user, offer Trust (waits for the click in the background of the watcher)
+  local p=$1 t a id last=${XDG_RUNTIME_DIR:-/tmp}/mountain-gate.id r=()
+  t=$(target "$p")
+  # stays until answered (critical); a newer block replaces the older message; its id is kept so it can be closed (tests)
+  [[ $(cat "$last" 2>/dev/null) =~ ^[0-9]+$ ]] && r=(-r "$(cat "$last")")
+  a=$(notify-send -a "Security" -i security-medium -h string:desktop-entry:org.mountain.security -u critical "${r[@]}" -p \
+        --action=trust="Trust it" --action=keep="Keep blocked" --wait \
+        "Mountain blocked a downloaded program" \
+        "$(basename -- "$p") came from the internet and has not been allowed yet. Trust it only if you know where it came from." 2>/dev/null |
+      { read -r id; echo "$id" > "$last"; cat; })
+  [[ $a == trust ]] && trust "$t"
+  return 0
+}
+
+# One AVC line -> "INO<TAB>NAME" when it is the gate's refusal (execute on a mountain_download_t file)
+parse() {
+  [[ $1 == *"denied"*"execute"*"tcontext="*":$label:"*"tclass=file"* ]] || return 1
+  [[ $1 =~ \ ino=([0-9]+) ]] || return 1; local ino=${BASH_REMATCH[1]} name=
+  [[ $1 =~ \ name=\"([^\"]*)\" ]] && name=${BASH_REMATCH[1]}
+  printf '%s\t%s\n' "$ino" "$name"
+}
+
+watch() { # root
+  local line ino name uid user home p key now nm
+  declare -A seen=()
+  # audit lines from auditd's log when it runs, else from the journal (the kernel sends them there without auditd)
+  src() { if systemctl -q is-active auditd && [[ -r /var/log/audit/audit.log ]]; then tail -n0 -F /var/log/audit/audit.log
+          else journalctl -f -n0 -o cat _TRANSPORT=audit; fi; }
+  while IFS= read -r line; do
+    IFS=$'\t' read -r ino name < <(parse "$line") || continue
+    now=$SECONDS; key=$ino/$name
+    (( now - ${seen[$key]:--99} < 15 )) && continue # one try = several refusals (execute, map): one message
+    seen[$key]=$now
+    while read -r uid user _; do
+      [[ $uid =~ ^[0-9]+$ ]] && (( uid >= 1000 )) || continue
+      home=$(getent passwd "$uid" | cut -d: -f6); [[ -d $home ]] || continue
+      # searched AS the user (their folders, their links: root never follows them); -name first keeps it fast
+      nm=(); [[ -n $name ]] && nm=(-name "$name") # a name with spaces comes hex-encoded: inode only then
+      p=$(runuser -u "$user" -- timeout 20 find "$home" -xdev "${nm[@]}" -inum "$ino" -print -quit 2>/dev/null)
+      [[ -n $p ]] || continue
+      echo "mountain-gate: blocked $p (user $user)"
+      runuser -u "$user" -- env XDG_RUNTIME_DIR=/run/user/"$uid" DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"$uid"/bus \
+        /usr/libexec/mountain-gate blocked "$p" </dev/null >/dev/null 2>&1 &
+      break
+    done < <(loginctl list-users --no-legend 2>/dev/null)
+  done < <(src)
+}
+
+case ${1:-} in
+  watch) [[ $EUID == 0 ]] || { echo "root only" >&2; exit 2; }; watch ;;
+  blocked) [[ -n ${2:-} ]] || exit 2; blocked "$2" ;;
+  trust) shift; (( $# )) || exit 2; trust "$@" ;;
+  status) [[ -e ${2:-} ]] || exit 2; blocked_type "$2" && echo blocked || echo trusted ;;
+  parse) parse "${2:-}" ;; # tests
+  target) target "${2:-}" ;; # tests
+  *) echo "usage: mountain-gate watch|blocked PATH|trust PATH...|status PATH" >&2; exit 2 ;;
+esac

@@ -94,6 +94,10 @@ add "$(url "$(dir PICTURES Pictures)")" Pictures folder-pictures
 add "$(url "$(dir MUSIC Music)")" Music folder-music
 add "$(url "$(dir VIDEOS Videos)")" Videos folder-videos
 add "trash:/" "Recycle Bin" user-trash
+# download gate: Downloads carries the "from the internet" label (folders made before v7.7 or by hand don't); only the folder,
+# so what was already trusted inside stays trusted (every login, cheap; no-op without SELinux)
+dl=$(xdg-user-dir DOWNLOAD 2>/dev/null || true); [[ -n $dl && $dl != "$HOME" ]] || dl=$HOME/Downloads
+mkdir -p "$dl" && chcon -t mountain_download_t "$dl" 2>/dev/null || true # chcon: a translated folder name has no rule of its own
 # game libraries as nested Btrfs subvolumes: snapshots skip them (no GBs kept after uninstalling a game); no-op off Btrfs
 for p in .local/share/Steam .var/app/com.valvesoftware.Steam .var/app/com.heroicgameslauncher.hgl Games; do
   [[ -e $HOME/$p ]] || { mkdir -p "$(dirname "$HOME/$p")"; btrfs subvolume create "$HOME/$p" >/dev/null 2>&1 || true; }

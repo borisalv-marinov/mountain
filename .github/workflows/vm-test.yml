@@ -410,7 +410,8 @@ jobs:
           PS0=$(R "echo \$(pgrep -u looktest -x plasmashell),\$(pgrep -u looktest -x kwin_wayland)") # no silent restarts allowed
           echo "session pids: $PS0"
           chk "taskbar empty space is Mountain's (right-click = Task Manager)" 0 "grep -c 'plugin=org.mountain.taskbarspace' ~looktest/.config/plasma-org.kde.plasma.desktop-appletsrc" '^[1-9]'
-          chk "looktest session running" 0 "loginctl list-sessions --no-legend | grep looktest" 'looktest'
+          chk "taskbar floats like a Mac dock (v7.7)" 0 "f=\$(grep -h '^floating=' ~looktest/.config/plasmashellrc | sort -u | paste -sd' '); echo \${f:-default}" '^(floating=1|default)$'
+          chk "looktest session running" 0"loginctl list-sessions --no-legend | grep looktest" 'looktest'
           RAM=$(R "free -m | awk '/Mem:/{print \$3}'")
           chk "RAM used (desktop)" 0 "free -m | awk '/Mem:/{print \$3\" MB used\"}'" 'MB used'
           chk "autostart entries" 2 "ls /etc/xdg/autostart ~looktest/.config/autostart 2>&1" '.'
@@ -881,6 +882,16 @@ jobs:
           echo "| UI cost start menu open | INFO | $UIC_MENU |" >> report.md
           PS_RSS=$(echo "$UIC_IDLE" | grep -o 'plasmashell cpu=[0-9.]*% rss=[0-9]*' | grep -o '[0-9]*$')
           echo "| plasmashell idle RSS | INFO | ${PS_RSS} MB |" >> report.md
+          # v7.7 memory: real cost per program (PSS: shared libraries split between their users; RSS counts them whole for
+          # each), the 15 biggest and the sum, plus plasmashell's own heap (anon) vs mapped files: what a cut would save
+          cat > pss.sh <<'SH'
+          for d in /proc/[0-9]*; do
+            awk -v c="$(cat $d/comm 2>/dev/null)" '/^Pss:/{p=$2} /^Pss_Anon:/{a=$2} END{if (p) printf "%d %d %s\n", p, a, c}' $d/smaps_rollup 2>/dev/null
+          done | awk '{p[$3]+=$1; a[$3]+=$2; t+=$1} END{for (c in p) printf "%d %d %s\n", p[c]/1024, a[c]/1024, c; printf "%d 0 ~TOTAL\n", t/1024}' | sort -rn | head -16 |
+            awk '{printf "%s=%dMB(anon %d) ", $3, $1, $2}'
+          SH
+          R "cat > /tmp/pss.sh" < pss.sh
+          echo "| memory by program, idle (PSS) | INFO | $(R 'bash /tmp/pss.sh') |" >> report.md
 
           # app open time: QMP-free launch, ms until the first changed frame (cold, then warm)
           opent "File Explorer" dolphin dolphin
@@ -1319,6 +1330,22 @@ jobs:
           chk "sudo always asks for a password" 0 "grep -rsE '^[^#]*NOPASSWD' /etc/sudoers /etc/sudoers.d || echo none" '^none$'
           chk "polkit rules that skip the password" 2 "grep -ls 'Result.YES' /etc/polkit-1/rules.d/* /usr/share/polkit-1/rules.d/* 2>/dev/null | paste -sd' '" '.'
           chk "kernel lockdown (off by default: game drivers)" 2 "cat /sys/kernel/security/lockdown" '.'
+          # v7.7 download gate: the kernel refuses to run what came from the internet until the user trusts it
+          LU=$(R "id -u looktest")
+          chk "gate: SELinux enforcing, module loaded" 1 "getenforce; semodule -l | grep -x mountain-gate" 'Enforcing.*mountain-gate'
+          chk "gate: Downloads carries the internet label" 0 "stat -c %C ~looktest/Downloads" ':mountain_download_t:'
+          chk "gate: a downloaded program is refused by the kernel" 0 "$(TL 'cp /usr/bin/true ~/Downloads/mt-gate-test && chmod +x ~/Downloads/mt-gate-test; stat -c %C ~/Downloads/mt-gate-test; ~/Downloads/mt-gate-test; echo rc=$?')" 'mountain_download_t.*rc=126'
+          chk "gate: root is refused too" 0 "/var/home/looktest/Downloads/mt-gate-test; echo rc=\$?" 'rc=126'
+          chk "gate: still refused after moving it out of Downloads (keeps its mark)" 0 "$(TL 'mv ~/Downloads/mt-gate-test ~/mt-gate-moved; ~/mt-gate-moved; echo rc=$?')" 'rc=126'
+          chk "gate: a library from the internet does not load either" 0 "$(TL 'cp /usr/lib64/libz.so.1 ~/Downloads/mt-gate-lib.so; python3 -c "import ctypes; ctypes.CDLL(\"$HOME/Downloads/mt-gate-lib.so\")" 2>&1 | grep -oE "failed to map segment|Permission denied" | head -1')" 'failed to map segment|Permission denied'
+          chk "gate: programs not from the internet run as before" 0 "$(TL 'cp /usr/bin/true ~/Projects/mt-gate-own && ~/Projects/mt-gate-own; echo rc=$?; rm -f ~/Projects/mt-gate-own')" 'rc=0'
+          sleep 5
+          chk "gate: the watcher noticed and told the user" 0 "journalctl -u mountain-gate -b --no-pager | grep -E 'blocked /.*/looktest/(Downloads/mt-gate-test|mt-gate-moved) \(user looktest\)' | tail -1" 'blocked'
+          chk "gate: the message is on screen with a Trust button" 0 "pgrep -u looktest -af 'notify-send.*Mountain blocked a downloaded program' | head -1" 'notify-send'
+          R "$LT dbus-send --session --type=method_call --dest=org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification uint32:\$(cat /run/user/$LU/mountain-gate.id)" || true
+          chk "gate: Trust (virus scan first) lets it run" 0 "$LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?')" 'trust=ok.*rc=0'
+          chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
+          R "pkill -u looktest -f 'mountain-gate blocked'; rm -rf ~looktest/mt-gate-moved ~looktest/Downloads/MtGame ~looktest/Downloads/mt-gate-lib.so" || true
           fi # part security
           
           if part attack; then

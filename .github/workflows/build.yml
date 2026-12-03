@@ -59,6 +59,8 @@ jobs:
         run: printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://mirrors.edge.kernel.org/ubuntu/\tpriority:2\nhttp://archive.ubuntu.com/ubuntu/\tpriority:3\n' | sudo tee /etc/apt/apt-mirrors.txt >/dev/null && echo 'Acquire::ForceIPv4 "true"; Acquire::Retries "5"; Acquire::http::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-mountain-retries >/dev/null && sudo apt-get update -qq && sudo apt-get install -y -qq inotify-tools >/dev/null && bash tests/test-protect-daemon.sh
       - name: Workflow actions are pinned and build scripts executable
         run: bash tests/test-workflow-pins.sh
+      - name: Test download gate helper (refusal lines, what Trust allows)
+        run: bash tests/test-download-gate.sh
       - name: Test snapshot keep rule
         run: bash tests/test-snapshot-prune.sh
       - name: Mountain's own windows have Bulgarian (catalogs built, no English text outside i18n)

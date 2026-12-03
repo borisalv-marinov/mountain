@@ -15,7 +15,9 @@ const spacer = (p, expanding, length) => {
 const panel = new Panel();
 panel.location = "bottom";
 panel.height = 48; // Windows 11 taskbar
-panel.floating = false;
+// v7.7 Mac x Windows: the Windows taskbar floats like a Mac dock (rounded, off the screen edge); it docks to the edge by
+// itself while a window is maximized (Plasma's own floating panel; old accounts: contents/updates/mountain-floating-dock.js)
+panel.floating = true;
 panel.lengthMode = "fill";
 panel.opacity = "translucent";
 panel.hiding = "none";

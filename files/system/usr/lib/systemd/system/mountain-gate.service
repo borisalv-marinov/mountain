@@ -1,0 +1,12 @@
+[Unit]
+Description=Mountain: tell the user when a downloaded program was blocked (the kernel blocks it; this only shows the message)
+After=systemd-logind.service systemd-journald.service
+
+[Service]
+ExecStart=/usr/libexec/mountain-gate watch
+Restart=always
+RestartSec=2
+Nice=19
+
+[Install]
+WantedBy=multi-user.target

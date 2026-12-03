@@ -644,9 +644,10 @@ PY
   assert_grep '^DisplayNames=ENG,БГ$' /etc/xdg/kxkbrc
   assert_grep '^Options=grp:alt_shift_toggle$' /etc/xdg/kxkbrc
   n=$(fc-list :lang=bg family 2>/dev/null || true); [[ -n $n ]] || fail "no font covers Bulgarian" # captured: grep -q would SIGPIPE fc-list under pipefail
-  # Windows 11 taskbar: 48 px, not floating, show-desktop corner
+  # Windows 11 taskbar: 48 px, floating like a Mac dock (v7.7), show-desktop corner
   assert_grep 'panel.height = 48' "$L"
-  assert_grep 'panel.floating = false' "$L"
+  assert_grep 'panel.floating = true' "$L" # v7.7: floats like a Mac dock (docks itself while a window is maximized)
+  assert_grep 'panel.floating = true' ${MOUNTAIN_ROOT:-}/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mountain-floating-dock.js
   assert_grep 'org.kde.plasma.showdesktop' "$L"
   # Phone Link starts KDE Connect only when opened; Restore previous versions; Reset this PC
   assert_grep '^Exec=/usr/libexec/mountain-phonelink$' $a/org.kde.kdeconnect.app.desktop
@@ -1371,6 +1372,28 @@ check_phase48() { # v7.6 readiness audit: app auto-updates, sign-in health check
   systemctl is-enabled mountain-app-updates.timer >/dev/null || fail "app updates timer not enabled"
   local y=/usr/share/applications/io.github.ublue_os.yafti_gtk.desktop
   [[ ! -e $y ]] || grep -q '^NoDisplay=true' $y || fail "Bazzite Portal is listed in Start"
+}
+
+check_phase49() { # v7.7 download gate: a program from the internet runs only after the user trusts it (SELinux, kernel-enforced)
+  local X=${MOUNTAIN_ROOT:-} c=${MOUNTAIN_ROOT:-}/usr/share/selinux/packages/mountain/mountain-gate.cil
+  assert_file $c
+  assert_grep '^(deny domain mountain_download_t (file (execute execute_no_trans entrypoint)))$' $c
+  assert_grep '^(filecon "HOME_DIR/Downloads" dir ' $c
+  assert_grep '^(typetransition unconfined_t user_home_dir_t dir "Downloads" mountain_download_t)$' $c
+  assert_file $X/usr/libexec/mountain-gate
+  [[ -n $X || -x /usr/libexec/mountain-gate ]] || fail "mountain-gate is not executable"
+  bash -n $X/usr/libexec/mountain-gate || fail "mountain-gate has a syntax error"
+  assert_grep 'ExecStart=/usr/libexec/mountain-gate watch' $X/usr/lib/systemd/system/mountain-gate.service
+  assert_grep '^Exec=/usr/libexec/mountain-gate trust %F$' $X/usr/share/kio/servicemenus/mountain-trust.desktop
+  assert_grep 'chcon -t mountain_download_t "$dl"' $X/usr/libexec/mountain-user-setup
+  if [[ -z $X ]]; then # built image: the module is in the policy, Downloads gets the label, the watcher runs
+    semodule -l | grep -qx mountain-gate || fail "SELinux module mountain-gate not loaded"
+    matchpathcon -m dir /var/home/someone/Downloads | grep -q ':mountain_download_t:' || fail "Downloads is not labelled for the gate"
+    [[ $(systemctl is-enabled mountain-gate.service 2>/dev/null) == enabled ]] || fail "mountain-gate.service not enabled"
+  else
+    assert_grep '^      - download-gate.sh' recipes/common.yml
+    assert_grep 'mountain-gate.service' recipes/common.yml
+  fi
 }
 
 phases=$(declare -F | awk '{print $3}' | grep -E '^check_phase[0-9]+$' | sort -V)
