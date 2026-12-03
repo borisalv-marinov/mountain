@@ -469,7 +469,7 @@ jobs:
           echo "session pids: $PS0"
           chk "taskbar empty space is Mountain's (right-click = Task Manager)" 0 "grep -c 'plugin=org.mountain.taskbarspace' ~looktest/.config/plasma-org.kde.plasma.desktop-appletsrc" '^[1-9]'
           chk "taskbar floats like a Mac dock (v7.7)" 0 "f=\$(grep -h '^floating=' ~looktest/.config/plasmashellrc | sort -u | paste -sd' '); echo \${f:-default}" '^(floating=1|default)$'
-          chk "looktest session running" 0"loginctl list-sessions --no-legend | grep looktest" 'looktest'
+          chk "looktest session running" 0 "loginctl list-sessions --no-legend | grep looktest" 'looktest'
           RAM=$(R "free -m | awk '/Mem:/{print \$3}'")
           chk "RAM used (desktop)" 0 "free -m | awk '/Mem:/{print \$3\" MB used\"}'" 'MB used'
           chk "autostart entries" 2 "ls /etc/xdg/autostart ~looktest/.config/autostart 2>&1" '.'
@@ -1012,7 +1012,7 @@ jobs:
           R "$LT python3 /tmp/names.py plasma-systemmonitor 100 > /tmp/tm-names.txt 2>&1; true"
           chk "Details tab: Windows names" 0 "grep -cxE 'Windows Explorer|Desktop Window Manager|Service Host: .*' /tmp/tm-names.txt" '^[1-9]'
           chk "Details tab: no kernel threads" 0 "grep -cE '^(kthreadd|kworker/|ksoftirqd/|rcu_|migration/)' /tmp/tm-names.txt || true" '^0$'
-          chk "Details tab: MB, not MiB" 0 "echo mib=\$(sed 's/\xe2\x80\x8b//g' /tmp/tm-names.txt | grep -cE '[KMG]iB\$') mb=\$(grep -cE '[0-9] [KMG]B\$' /tmp/tm-names.txt)" '^mib=0 mb=[1-9]'
+          chk "Details tab: MB, not MiB" 0 "echo mib=\$(sed 's/\xe2\x80\x8b//g' /tmp/tm-names.txt | grep -cE '[KMG]iB\$') mb=\$(grep -cE '[0-9][^[:alnum:]]*[kKMG]B\$' /tmp/tm-names.txt)" # Qt puts a no-break space before the unit '^mib=0 mb=[1-9]'
           chk "process table face: no QML errors" 0 "journalctl -b --no-pager | grep 'org.kde.ksysguard.processtable' | grep -ciE 'is not a type|ReferenceError|TypeError|Error loading|is not installed' || true" '^0$'
           R "cat /tmp/tm-names.txt" > tm-names.txt 2>&1 || true
           R "cat /usr/share/ksysguard/sensorfaces/org.kde.ksysguard.processtable/contents/ui/ProcessTableView.qml" > processtable-qml.txt 2>&1 || true
@@ -1392,9 +1392,9 @@ jobs:
           chk "kernel lockdown (off by default: game drivers)" 2 "cat /sys/kernel/security/lockdown" '.'
           # v7.7 download gate: the kernel refuses to run what came from the internet until the user trusts it
           LU=$(R "id -u looktest")
-          chk "gate: SELinux enforcing, module loaded" 1 "getenforce; semodule -l | grep -x mountain-gate" 'Enforcing.*mountain-gate'
+          chk "gate: SELinux enforcing, module loaded" 1 "echo \$(getenforce) \$(semodule -l | grep -x mountain-gate)" '^Enforcing mountain-gate$' # one line: grep matches per line
           chk "gate: Downloads carries the internet label" 0 "stat -c %C ~looktest/Downloads" ':mountain_download_t:'
-          chk "gate: a downloaded program is refused by the kernel" 0 "$(TL 'cp /usr/bin/true ~/Downloads/mt-gate-test && chmod +x ~/Downloads/mt-gate-test; stat -c %C ~/Downloads/mt-gate-test; ~/Downloads/mt-gate-test; echo rc=$?')" 'mountain_download_t.*rc=126'
+          chk "gate: a downloaded program is refused by the kernel" 0 "{ $(TL 'cp /usr/bin/true ~/Downloads/mt-gate-test && chmod +x ~/Downloads/mt-gate-test; stat -c %C ~/Downloads/mt-gate-test; ~/Downloads/mt-gate-test; echo rc=$?'); } 2>&1 | paste -sd' ' -" 'mountain_download_t.*rc=126'
           chk "gate: root is refused too" 0 "/var/home/looktest/Downloads/mt-gate-test; echo rc=\$?" 'rc=126'
           chk "gate: still refused after moving it out of Downloads (keeps its mark)" 0 "$(TL 'mv ~/Downloads/mt-gate-test ~/mt-gate-moved; ~/mt-gate-moved; echo rc=$?')" 'rc=126'
           chk "gate: a library from the internet does not load either" 0 "$(TL 'cp /usr/lib64/libz.so.1 ~/Downloads/mt-gate-lib.so; python3 -c "import ctypes; ctypes.CDLL(\"$HOME/Downloads/mt-gate-lib.so\")" 2>&1 | grep -oE "failed to map segment|Permission denied" | head -1')" 'failed to map segment|Permission denied'
@@ -1405,7 +1405,7 @@ jobs:
           shot gate-blocked-message
           chk "gate: the message is on screen with a Trust button" 0 "pgrep -u looktest -af 'notify-send.*trust=Trust it.*Mountain blocked a downloaded program' | head -1" 'notify-send'
           R "$LT dbus-send --session --type=method_call --dest=org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification uint32:\$(cat /run/user/$LU/mountain-gate.id)" || true
-          chk "gate: Trust (virus scan first) lets it run" 0 "$LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?')" 'trust=ok.*rc=0'
+          chk "gate: Trust (virus scan first) lets it run" 0 "{ $LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?'); } 2>&1 | paste -sd' ' -" 'trust=ok.*rc=0'
           chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
           R "pkill -u looktest -f 'mountain-gate blocked'; rm -rf ~looktest/mt-gate-moved ~looktest/Downloads/mt-gate-msg ~looktest/Downloads/MtGame ~looktest/Downloads/mt-gate-lib.so" || true
           fi # part security
