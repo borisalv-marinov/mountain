@@ -995,6 +995,18 @@ jobs:
           QM key meta_l pgup; sleep 2; r=$(QM dragfps $((640*W/1280)) 12 $((500*W/1280)) $((300*H/800)) 3 | tail -1)
           echo "| frames seen while dragging a window | INFO | $r |" >> report.md; sleep 1; shot drag-showfps
           R "$LT dbus-send --session --print-reply --dest=org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect string:showfps" >/dev/null 2>&1
+          # v7.8 plan item 1: what our window frames (Aurorae SVG theme) cost KWin while a window is dragged, against KDE's Breeze frames.
+          # The VM draws on the CPU, so frame cost shows as KWin CPU time. INFO: decides whether the Windows-style buttons move onto Breeze
+          kcpu() { R "awk '{print \$14+\$15}' /proc/\$(pgrep -u looktest -x kwin_wayland | head -1)/stat"; }
+          deco() { R "$LT kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key library $1; $LT kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme $2; $LT dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure" || true; sleep 3; }
+          DECO=""
+          for d in "org.kde.kwin.aurorae.v2 __aurorae__svg__BlackGlass" "org.kde.breeze Breeze"; do
+            deco $d; QM key meta_l pgup; sleep 2; c0=$(kcpu)
+            f=$(QM dragfps $((640*W/1280)) 12 $((500*W/1280)) $((300*H/800)) 6 | tail -1 | grep -o 'fps=[0-9.]*'); c1=$(kcpu)
+            DECO="$DECO ${d%% *}: kwin=$(( (${c1:-0} - ${c0:-0}) * 100 / 600 ))% $f;"
+          done
+          R "for k in library theme; do $LT kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key \$k --delete; done; $LT dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure" || true; sleep 3 # back to Mountain's defaults
+          echo "| window frames: KWin CPU while dragging (ours vs Breeze) | INFO | $DECO |" >> report.md
           K -x dolphin; K -x konsole
           echo "| speed numbers | INFO |$SPEED alttab=$ALTTAB |" >> report.md
           # real-PC budgets for reference (this VM renders in software): open <= 500 ms warm, folder <= 150 ms, Alt+Tab <= 100 ms
