@@ -30,6 +30,14 @@ find /usr/share/icons/We10X* \( -name 'window-close.*' -o -name 'window-close-sy
   sz=$(basename "$(dirname "$f")"); b=$(find /usr/share/icons/breeze-dark/actions/"$sz" -name 'window-close.svg' -print -quit 2>/dev/null)
   rm -f "$f"; ln -sf "${b:-$x}" "${f%.*}.svg"
 done
+# v7.7: File Explorer's details-pane button ("documentinfo") is a person with a "?" in We10X; Windows 11 shows an outlined ⓘ,
+# which is Breeze's monochrome help-about
+i=$(find /usr/share/icons/breeze-dark -path '*/actions/22/*' -name 'help-about.svg' -print -quit)
+[[ -n $i ]] || { echo "app-icons: Breeze help-about icon not found"; exit 1; }
+find /usr/share/icons/We10X* -name 'documentinfo.*' -print0 | while IFS= read -r -d '' f; do
+  sz=$(basename "$(dirname "$f")"); b=$(find /usr/share/icons/breeze-dark/actions/"$sz" -name 'help-about.svg' -print -quit 2>/dev/null)
+  rm -f "$f"; ln -sf "${b:-$i}" "${f%.*}.svg"
+done
 # Windows-style folders: places folders (Documents, Pictures...) that We10X lacks in a size become its plain folder, not Breeze's.
 for d in $(find /usr/share/icons/We10X-dark -name folder.svg -xtype f -printf '%h
 '); do
