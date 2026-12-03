@@ -197,7 +197,7 @@ PlasmoidItem {
             Loader { source: "BatteryLabel.qml" }
             Item { Layout.fillWidth: true }
             PC3.ToolButton {
-                icon.name: "preferences-system-symbolic" // We10X's outline Fluent gear; it has no configure-symbolic (KDE's glyph showed)
+                icon.name: "mountain-settings-gear" // v7.7 (#36): Breeze's gear (app-icons.sh); We10X's preferences-system-symbolic is two switches
                 display: PC3.AbstractButton.IconOnly
                 text: i18n("All settings")
 

@@ -13,6 +13,10 @@ np=$(find /usr/share/icons/breeze /usr/share/icons/breeze-dark -name 'accessorie
 [[ -n $np ]] || { echo "app-icons: Breeze text editor icon not found"; exit 1; }
 install -D -m644 "$np" /usr/share/icons/hicolor/scalable/apps/mountain-notepad.svg
 sed -i "s|^Icon=.*|Icon=mountain-notepad|" /usr/share/applications/org.kde.kwrite.desktop
+# v7.7 (#36): Quick settings' "All settings" button needs a gear; We10X draws preferences-system-symbolic as two switches
+gear=$(find /usr/share/icons/breeze-dark -path '*/actions/22/*' -name 'configure.svg' -print -quit)
+[[ -n $gear ]] || { echo "app-icons: Breeze configure (gear) icon not found"; exit 1; }
+install -D -m644 "$gear" /usr/share/icons/hicolor/scalable/apps/mountain-settings-gear.svg
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 # We10X draws an Outlook-like envelope for "okular" (PDF Reader); point it at Breeze's plain PDF document icon.
 pdf=$(find /usr/share/icons/breeze-dark /usr/share/icons/breeze -path '*/mimetypes/64/application-pdf.svg' -print -quit)

@@ -838,7 +838,8 @@ PY
   qs=/usr/share/plasma/plasmoids/org.mountain.quicksettings/contents/ui
   assert_grep 'iconSizes.smallMedium' $qs/main.qml
   assert_grep 'expandedFeedback' $qs/main.qml
-  assert_grep '"preferences-system-symbolic"' $qs/main.qml
+  assert_grep '"mountain-settings-gear"' $qs/main.qml # v7.7: a gear (We10X's preferences-system-symbolic is two switches)
+  [[ -n ${MOUNTAIN_ROOT:-} ]] || assert_file /usr/share/icons/hicolor/scalable/apps/mountain-settings-gear.svg
   grep -q '"configure-symbolic"' $qs/main.qml && fail "quick settings gear is KDE's configure glyph"
   assert_grep '"go-next-symbolic"' $qs/VolumeRow.qml
   assert_grep 'org.kde.ksysguard.textonly' /usr/libexec/mountain-topbar
