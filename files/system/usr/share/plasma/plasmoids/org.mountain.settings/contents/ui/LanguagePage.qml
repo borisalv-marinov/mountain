@@ -51,7 +51,7 @@ ColumnLayout {
         Layout.fillWidth: true
         padding: 6
         CardHeader { title: i18n("Display language"); subtitle: i18n("Menus, settings and apps appear in this language") }
-        SettingRow { text: lang.label(lang.current); description: lang.current; iconName: "preferences-desktop-locale"; chevron: false }
+        SettingRow { text: lang.label(lang.current); iconName: "preferences-desktop-locale"; chevron: false }
         RowLayout {
             Layout.fillWidth: true
             Layout.margins: 12
