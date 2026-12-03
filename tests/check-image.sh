@@ -504,6 +504,7 @@ check_phase28() { # v5 black glass: lock/login greeting, Silk wallpaper, Windows
   assert_grep '^DefaultProfile=BlackGlass.profile$' /etc/xdg/konsolerc
   assert_grep '^ColorScheme=BlackGlass$' /usr/share/konsole/BlackGlass.profile
   assert_grep '^Color=18,18,18$' /usr/share/konsole/BlackGlass.colorscheme
+  assert_grep '^Opacity=1$' /usr/share/konsole/BlackGlass.colorscheme # v7.7: solid (see-through turned it grey over the white wallpaper)
   python3 - /usr/share/plasma/plasmoids/org.mountain.settings/contents/ui/main.qml <<'PY' || fail "Settings card edge under 3:1 against the page"
 import re, sys
 s = open(sys.argv[1], encoding='utf-8').read(); hexc = lambda n: re.search(n + r': "#([0-9A-Fa-f]{6})"', s).group(1)
@@ -1147,10 +1148,11 @@ check_phase38() { # v7.3 style: one title-bar colour, Disks icon in the one icon
   assert_grep 'window.background { background-color: #121212; }' $X/etc/skel/.config/gtk-4.0/gtk.css # plain GTK 4 apps (Welcome) ignore the colour names
   assert_grep 'frame > button, stackswitcher > button { background: #1e1e1e; }' $X/etc/skel/.config/gtk-4.0/gtk.css # Welcome's card rows and tabs were the theme's #3a3a3a (v7.3 run 4: luminance 0.22)
   assert_grep 'window.background, .background' $X/etc/skel/.config/gtk-3.0/gtk.css # Adwaita GTK 3 hard-codes its greys
-  grep -q 'cat "\$g" 2>/dev/null || true; cat "\$t"' $X/usr/libexec/mountain-user-setup || fail "gtk.css must be appended after KDE's @import"
+  grep -q "sed '/mountain-gtk/,\$d' \"\$g\" 2>/dev/null || true; cat \"\$t\"" $X/usr/libexec/mountain-user-setup || fail "gtk.css must be appended after KDE's @import (an older Mountain block replaced)"
+  assert_grep 'windowcontrols button > image' $X/etc/skel/.config/gtk-4.0/gtk.css # libadwaita 1.6+ draws the round disc on the icon
   assert_grep '@define-color theme_bg_color #121212;' $X/etc/skel/.config/gtk-3.0/gtk.css
   assert_grep 'windowcontrols button { border-radius: 0;' $X/etc/skel/.config/gtk-4.0/gtk.css
-  assert_grep 'grep -qs mountain-gtk' $X/usr/libexec/mountain-user-setup
+  assert_grep "sed -n '/mountain-gtk/,\$p'" $X/usr/libexec/mountain-user-setup # unchanged block: file left alone
   assert_grep 'xdg-config/gtk-4.0:ro' $X/usr/libexec/mountain-flatpak-policy
   true
 }

@@ -27,3 +27,5 @@ stackswitcher > button:checked { background: #2d2d2d; }
 windowcontrols button { border-radius: 0; min-width: 46px; min-height: 32px; margin: 0; padding: 0; background: none; box-shadow: none; }
 windowcontrols button:hover { background: alpha(white, 0.1); }
 windowcontrols button.close:hover { background: #c42b1c; }
+/* libadwaita 1.6+ draws its round grey disc on the icon inside the button (Bazaar, Pika Backup): flat, like every other window */
+windowcontrols button > image, windowcontrols button:hover > image, windowcontrols button:active > image { background: none; box-shadow: none; }
