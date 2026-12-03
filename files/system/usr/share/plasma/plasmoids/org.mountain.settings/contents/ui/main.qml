@@ -243,17 +243,12 @@ PlasmoidItem {
         Layout.preferredHeight: 720
         color: app.pageColor // opaque: plasmawindowed windows get no KWin blur, so see-through showed sharp desktop icons behind text
 
-        // Top bar: title on the left, "Find a setting" in the middle like Windows 11.
+        // Top bar: "Find a setting" in the middle like Windows 11. The title is the window's own title bar ("Settings"
+        // was shown twice: problem list #34).
         Item {
             id: topBar
             anchors { left: parent.left; right: parent.right; top: parent.top }
             height: 56
-
-            GText {
-                anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
-                text: i18n("Settings")
-                dim: true
-            }
 
             Rectangle {
                 id: searchBox
