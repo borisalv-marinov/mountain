@@ -1436,6 +1436,13 @@ jobs:
           chk "gate: Trust (virus scan first) lets it run" 0 "{ $LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?'); } 2>&1 | paste -sd' ' -" 'trust=ok.*rc=0'
           chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
           R "pkill -u looktest -f 'mountain-gate blocked'; rm -rf ~looktest/mt-gate-moved ~looktest/Downloads/mt-gate-msg ~looktest/Downloads/MtGame ~looktest/Downloads/mt-gate-lib.so" || true
+          # v7.8 web protection: every app's lookups go to Quad9 (known malware/phishing domains refused); a Wi-Fi sign-in page
+          # gets the network's DNS until the internet works; Firefox's Safe Browsing is locked on from inside its sandbox
+          chk "web: lookups go to Quad9 (dangerous sites blocked for every app)" 0 "systemctl is-active mountain-dns.service >/dev/null; [ \$(systemctl show -p Result --value mountain-dns.service) = success ] && busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager GlobalDnsConfiguration | grep -o '9.9.9.9' | head -1" '^9\.9\.9\.9$'
+          chk "web: resolver really answers through Quad9 (INFO: depends on the runner's network)" 2 "curl -s --max-time 15 https://on.quad9.net | grep -o -m1 -E 'YES|NO' ; resolvectl status --no-pager | sed -n '1,6p' | tr '\n' ' '" '.'
+          chk "web: a Wi-Fi sign-in page gets the network's DNS, then Quad9 again" 0 "/usr/libexec/mountain-dns auto PORTAL >/dev/null; a=\$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager GlobalDnsConfiguration); /usr/libexec/mountain-dns auto FULL >/dev/null; b=\$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager GlobalDnsConfiguration | grep -c 9.9.9.9); echo \"portal=[\$a] full=\$b\"" '^portal=\[a\{sv\} 0\] full=1$'
+          chk "web: NetworkManager notices Wi-Fi sign-in pages (connectivity check on)" 0 "NetworkManager --print-config 2>/dev/null | sed -n '/^\[connectivity\]/,/^\[/p' | grep -E '^(uri|enabled)=' | paste -sd' '" 'uri=http'
+          chk "web: Firefox sees Safe Browsing locked on (from inside its sandbox)" 0 "$LT flatpak run --command=cat org.mozilla.firefox /app/etc/firefox/policies/policies.json 2>&1 | grep -c '\"Status\": \"locked\"'" '^[1-9]'
           fi # part security
           
           if part attack; then
