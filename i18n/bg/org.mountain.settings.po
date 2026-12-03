@@ -1475,3 +1475,12 @@ msgstr "Mountain %1 (компилация %2)"
 
 msgid "Add, remove or change other people who use this PC"
 msgstr "Добавяне, премахване или промяна на други хора, които използват този компютър"
+
+msgid "Dangerous websites are blocked for every app (known malware and phishing sites)."
+msgstr "Опасните уебсайтове са блокирани за всички приложения (известни сайтове със зловреден софтуер и фишинг)."
+
+msgid "Blocking of dangerous websites is off."
+msgstr "Блокирането на опасни уебсайтове е изключено."
+
+msgid "Dangerous websites: this network's own settings are in use (a Wi-Fi sign-in page, or the blocking service can't be reached). Blocking returns by itself."
+msgstr "Опасни уебсайтове: използват се настройките на тази мрежа (страница за вход в Wi-Fi или услугата за блокиране е недостъпна). Блокирането се връща от само себе си."
