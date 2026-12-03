@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import org.kde.plasma.components as PC3 // v7.7: Plasma's slider, as in Quick settings (the desktop style drew a tick per step)
 import org.kde.kirigami as Kirigami
 
 // Mouse & touchpad: KWin's input-device D-Bus API changes the device now; kcminputrc (Libinput/vendor/product/name) keeps it
@@ -56,7 +57,7 @@ ColumnLayout {
                 Layout.preferredHeight: 48
                 spacing: 14
                 GText { text: i18n("Pointer speed") }
-                QQC2.Slider {
+                PC3.Slider {
                     id: speed
                     Layout.fillWidth: true
                     from: -1

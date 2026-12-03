@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import org.kde.plasma.components as PC3 // v7.7: Plasma's slider, as in Quick settings (the desktop style drew a tick per step)
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.private.volume
 
@@ -35,7 +36,7 @@ GlassCard {
             Accessible.name: text
             onClicked: card.current.muted = !card.current.muted
         }
-        QQC2.Slider {
+        PC3.Slider {
             id: slider
             Layout.fillWidth: true
             from: PulseAudio.MinimalVolume
