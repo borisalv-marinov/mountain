@@ -1,8 +1,8 @@
 # File Explorer opens 1100x700 (Dolphin's own first size is 640 px wide: one icon column, breadcrumb and search pushed off the toolbar).
 # Apply initially (sizerule=3): the user can still resize; only normal windows (types=1), not dialogs.
 [General]
-count=7
-rules=mountain-explorer-size,mountain-emoji,mountain-settings-identity,mountain-settings-identity-bg,mountain-settings-focus,mountain-run-identity,mountain-shutdown-identity
+count=8
+rules=mountain-explorer-size,mountain-emoji,mountain-settings-identity,mountain-settings-identity-bg,mountain-settings-focus,mountain-run-identity,mountain-shutdown-identity,mountain-vscode-maximized
 
 [mountain-explorer-size]
 Description=File Explorer default size
@@ -80,3 +80,15 @@ title=^(Shut Down|Изключване на) \S+$
 titlematch=3
 desktopfile=org.mountain.shutdown
 desktopfilerule=2
+
+# v7.7 (#39): VS Code opened screen-tall (1200x800 on an 800 px screen) with its bottom bar under the taskbar; open it maximized
+# (apply initially, rule 3: the user can still restore it). Its setting window.newWindowDimensions skips the first window.
+[mountain-vscode-maximized]
+Description=VS Code opens maximized
+wmclass=^(code|com.microsoft.VSCode)$
+wmclassmatch=3
+types=1
+maximizehoriz=true
+maximizehorizrule=3
+maximizevert=true
+maximizevertrule=3
