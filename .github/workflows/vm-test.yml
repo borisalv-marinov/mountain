@@ -547,9 +547,12 @@ jobs:
           SB=$(python3 -c "import glob;from PIL import Image;a=Image.open(sorted(glob.glob('shots/*-taskbar-context-menu.png'))[-1]).convert('L');print(a.getpixel((a.size[0]//2,a.size[1]*5//16)))" 2>&1 | tail -1)
           [ "${SB:-0}" -gt 120 ] 2>/dev/null && r=PASS || r=FAIL; echo "| Start closes when the taskbar is right-clicked | $r | brightness where Start was: $SB |" >> report.md
           QM key esc; sleep 1 # closes Start too (it stayed open after the search above): the Win key below opens it, never closes it
-          QM key meta_l; sleep 3; QM move $((936*W/1280)) $((155*H/800)); sleep 1; shot start-all-pill-hover
-          QM click $((936*W/1280)) $((155*H/800)); sleep 2; shot start-all-apps
-          QM click $((936*W/1280)) $((155*H/800)); sleep 2; shot start-back-to-pinned; QM key esc; sleep 1
+          # the All pill is found on the start-menu shot (Start's place changes with its gap above the dock: a fixed point hit App Store, run 47236042388)
+          AP=$(convert "$(ls shots/*-start-menu.png | head -1)" -negate - 2>/dev/null | tesseract - stdout --psm 11 tsv 2>/dev/null | awk -F'\t' '$12=="All" && $10>0 {print int($7+$9/2), int($8+$10/2); exit}')
+          read -r AX AY <<< "${AP:-$((936*W/1280)) $((155*H/800))}"; echo "All pill at $AX,$AY (${AP:-fixed point})"
+          QM key meta_l; sleep 3; QM move $AX $AY; sleep 1; shot start-all-pill-hover
+          QM click $AX $AY; sleep 2; shot start-all-apps
+          QM click $AX $AY; sleep 2; shot start-back-to-pinned; QM key esc; sleep 1
           # the Win key toggles Start: it must be open for the All pill steps (an earlier Esc only clears the search; the taskbar menu's Esc leaves Start open)
           sdw() { convert "$(ls shots/*-$1.png | tail -1)" -negate - 2>/dev/null | tesseract - stdout --psm 11 2>/dev/null; } # OCR words of a shot (dark UI: inverted)
           for s in "start-all-pill-hover:for apps:Pinned" "start-all-apps:for apps:" "start-back-to-pinned:Pinned:"; do
