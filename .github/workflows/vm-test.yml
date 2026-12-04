@@ -1933,9 +1933,15 @@ jobs:
           for x in "mountain@$D" "mountain-nvidia@$DN"; do
             img=${x%%@*}; dig=${x#*@}
             [[ $dig == sha256:* ]] || { echo "::error::no pinned digest for $img"; exit 1; }
-            # same manifest, same digest: the cosign signature (stored by digest) stays valid for :latest
-            skopeo copy --all --preserve-digests --src-creds "$CREDS" --dest-creds "$CREDS" \
-              "docker://ghcr.io/borisalv-marinov/$img@$dig" "docker://ghcr.io/borisalv-marinov/$img:latest"
+            # same manifest bytes under :latest, so the same digest: the cosign signature (stored by digest) stays valid.
+            # A pure retag (GET by digest, PUT as latest): skopeo copy --all --preserve-digests refused this OCI index (run 47301506360)
+            api="https://ghcr.io/v2/borisalv-marinov/$img/manifests"
+            tok=$(curl -fsSL -u "$CREDS" "https://ghcr.io/token?service=ghcr.io&scope=repository:borisalv-marinov/$img:pull,push" | jq -r .token)
+            acc='application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json'
+            curl -fsSL -H "Authorization: Bearer $tok" -H "Accept: $acc" -D h.txt -o m.json "$api/$dig"
+            [ "sha256:$(sha256sum m.json | cut -d' ' -f1)" = "$dig" ] || { echo "::error::$img manifest bytes do not match $dig"; exit 1; }
+            ct=$(grep -i '^content-type:' h.txt | tail -1 | cut -d' ' -f2- | tr -d '\r')
+            curl -fsS -X PUT -H "Authorization: Bearer $tok" -H "Content-Type: $ct" --data-binary @m.json "$api/latest" -o /dev/null
             got=$(skopeo inspect --creds "$CREDS" --format '{{.Digest}}' "docker://ghcr.io/borisalv-marinov/$img:latest")
             [ "$got" = "$dig" ] || { echo "::error::$img:latest is $got, expected $dig"; exit 1; }
             echo "published $img:latest = $dig" >> "$GITHUB_STEP_SUMMARY"
