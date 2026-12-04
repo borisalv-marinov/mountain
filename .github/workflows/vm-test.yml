@@ -1976,7 +1976,11 @@ jobs:
             [ "sha256:$(sha256sum m.json | cut -d' ' -f1)" = "$dig" ] || { echo "::error::$img manifest bytes do not match $dig"; exit 1; }
             ct=$(grep -i '^content-type:' h.txt | tail -1 | cut -d' ' -f2- | tr -d '\r')
             curl -fsS -X PUT -H "Authorization: Bearer $tok" -H "Content-Type: $ct" --data-binary @m.json "$api/latest" -o /dev/null
-            got=$(skopeo inspect --creds "$CREDS" --format '{{.Digest}}' "docker://ghcr.io/borisalv-marinov/$img:latest")
+            # the registry can answer with the old tag for a few seconds after the write (run 47418632909): check for up to 2 min
+            for i in $(seq 12); do
+              got=$(skopeo inspect --creds "$CREDS" --format '{{.Digest}}' "docker://ghcr.io/borisalv-marinov/$img:latest" || true)
+              [ "$got" = "$dig" ] && break; sleep 10
+            done
             [ "$got" = "$dig" ] || { echo "::error::$img:latest is $got, expected $dig"; exit 1; }
             echo "published $img:latest = $dig" >> "$GITHUB_STEP_SUMMARY"
           done
