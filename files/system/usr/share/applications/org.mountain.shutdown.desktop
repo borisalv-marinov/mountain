@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Shut Down
+Name[bg]=Изключване
+Comment=Shut down, restart, sleep or sign out
+Exec=plasmawindowed org.mountain.shutdown
+Icon=system-shutdown
+NoDisplay=true

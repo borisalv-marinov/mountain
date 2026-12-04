@@ -78,7 +78,7 @@ patch('SessionManagementScreen.qml', [
     ('        ColumnLayout {\n            Layout.minimumHeight: implicitHeight\n',
      '''        ColumnLayout { // Mountain: wrong password message
             visible: root.mtWrongPassword
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 16
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 26 // v7.7: one line (16 broke it as "Try / again.")
             Layout.alignment: Qt.AlignHCenter
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
@@ -122,7 +122,8 @@ pairs = [
      """    property alias actionItemsVisible: actionItemsLayout.visible
 
     // Mountain: the actions as a power menu at the bottom right of the screen, as Windows
-    readonly property var mtActions: Array.from(actionItemsLayout.children).filter(b => b.visible && b.text)
+    // v7.7: no "Other..." (sign in as an unlisted user): Windows' power menu is Sleep, Shut down, Restart only
+    readonly property var mtActions: Array.from(actionItemsLayout.children).filter(b => b.visible && b.text && !/^(Other|Друг)/.test(b.text.replace(/&/g, "")))
     PlasmaComponents3.ToolButton {
         id: mtPower
         parent: root.Window.window ? root.Window.window.contentItem : root
@@ -160,6 +161,22 @@ pairs = [
             onObjectRemoved: (index, object) => mtMenu.removeItem(object)
         }
     }
+    // v7.7: the sign-in screen's own live blur (plasma-login-wallpaper, compiled in) leaves a light band along the top and
+    // bottom edges (screen rows 0-15 at 183 over a picture at 46). Show Mountain's already-blurred picture, the same file the
+    // greeter loads, under the sign-in UI instead. Sign-in screen only: the lock screen has no band.
+    // shortcut: it covers a sign-in wallpaper the user picks in Settings; read the greeter's Image= setting if that is ever offered
+    Loader {
+        parent: root.Window.window ? root.Window.window.contentItem : root
+        anchors.fill: parent
+        z: -1
+        active: root.visible && Qt.application.name === "plasma-login-greeter"
+        sourceComponent: Image {
+            source: "file:///usr/share/mountain/wallpaper.png"
+            fillMode: Image.PreserveAspectCrop
+            sourceSize.width: width
+            asynchronous: false
+        }
+    }
 """),
     ("""        Item {
             Layout.alignment: Qt.AlignHCenter
@@ -180,6 +197,7 @@ for old, new in pairs:
 open(p, 'w', encoding='utf-8', newline='').write(s)
 PY
 grep -q 'id: mtPower' "$d/SessionManagementScreen.qml"
+grep -q 'plasma-login-greeter' "$d/SessionManagementScreen.qml" # sign-in: our blurred picture over the greeter's banded blur
 grep -q '"Hello, "' "$d/UserDelegate.qml"
 grep -q 'The password is incorrect. Try again.' "$d/SessionManagementScreen.qml"
 grep -q 'mtLocale' "$d/Clock.qml"

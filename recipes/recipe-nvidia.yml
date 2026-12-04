@@ -5,6 +5,9 @@ description: Mountain (NVIDIA) - light, stable OS for gaming, cloud gaming and c
 
 base-image: ghcr.io/ublue-os/bazzite-nvidia
 image-version: stable
+# v7.7 test first, publish second: main builds go to :candidate; vm-test publishes the tested digest as :latest
+alt-tags:
+  - candidate
 
 modules:
   - from-file: common.yml

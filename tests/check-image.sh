@@ -504,6 +504,7 @@ check_phase28() { # v5 black glass: lock/login greeting, Silk wallpaper, Windows
   assert_grep '^DefaultProfile=BlackGlass.profile$' /etc/xdg/konsolerc
   assert_grep '^ColorScheme=BlackGlass$' /usr/share/konsole/BlackGlass.profile
   assert_grep '^Color=18,18,18$' /usr/share/konsole/BlackGlass.colorscheme
+  assert_grep '^Opacity=1$' /usr/share/konsole/BlackGlass.colorscheme # v7.7: solid (see-through turned it grey over the white wallpaper)
   python3 - /usr/share/plasma/plasmoids/org.mountain.settings/contents/ui/main.qml <<'PY' || fail "Settings card edge under 3:1 against the page"
 import re, sys
 s = open(sys.argv[1], encoding='utf-8').read(); hexc = lambda n: re.search(n + r': "#([0-9A-Fa-f]{6})"', s).group(1)
@@ -644,9 +645,10 @@ PY
   assert_grep '^DisplayNames=ENG,БГ$' /etc/xdg/kxkbrc
   assert_grep '^Options=grp:alt_shift_toggle$' /etc/xdg/kxkbrc
   n=$(fc-list :lang=bg family 2>/dev/null || true); [[ -n $n ]] || fail "no font covers Bulgarian" # captured: grep -q would SIGPIPE fc-list under pipefail
-  # Windows 11 taskbar: 48 px, not floating, show-desktop corner
+  # Windows 11 taskbar: 48 px, floating like a Mac dock (v7.7), show-desktop corner
   assert_grep 'panel.height = 48' "$L"
-  assert_grep 'panel.floating = false' "$L"
+  assert_grep 'panel.floating = true' "$L" # v7.7: floats like a Mac dock (docks itself while a window is maximized)
+  assert_grep 'panel.floating = true' ${MOUNTAIN_ROOT:-}/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mountain-floating-dock.js
   assert_grep 'org.kde.plasma.showdesktop' "$L"
   # Phone Link starts KDE Connect only when opened; Restore previous versions; Reset this PC
   assert_grep '^Exec=/usr/libexec/mountain-phonelink$' $a/org.kde.kdeconnect.app.desktop
@@ -836,7 +838,8 @@ PY
   qs=/usr/share/plasma/plasmoids/org.mountain.quicksettings/contents/ui
   assert_grep 'iconSizes.smallMedium' $qs/main.qml
   assert_grep 'expandedFeedback' $qs/main.qml
-  assert_grep '"preferences-system-symbolic"' $qs/main.qml
+  assert_grep '"mountain-settings-gear"' $qs/main.qml # v7.7: a gear (We10X's preferences-system-symbolic is two switches)
+  [[ -n ${MOUNTAIN_ROOT:-} ]] || assert_file /usr/share/icons/hicolor/scalable/apps/mountain-settings-gear.svg
   grep -q '"configure-symbolic"' $qs/main.qml && fail "quick settings gear is KDE's configure glyph"
   assert_grep '"go-next-symbolic"' $qs/VolumeRow.qml
   assert_grep 'org.kde.ksysguard.textonly' /usr/libexec/mountain-topbar
@@ -1138,7 +1141,7 @@ check_phase38() { # v7.3 style: one title-bar colour, Disks icon in the one icon
   local X=${MOUNTAIN_ROOT:-}
   # title bar = window colour in every state: no see-through fills (they showed the blurred wallpaper as navy, maximized was greyer)
   grep -qE 'fill-opacity="0\.(8|92)"' $X/usr/share/aurorae/themes/BlackGlass/decoration.svg && fail "title bar is see-through: navy over the wallpaper, not the window colour"
-  [[ -z $X ]] || assert_grep 'org.gnome.DiskUtility drive-harddisk' files/scripts/app-icons.sh # repo-only: the script is not in the image
+  [[ -z $X ]] || assert_grep 'org.gnome.DiskUtility gparted disk-check drive-harddisk' files/scripts/app-icons.sh # repo-only: the script is not in the image
   # GTK/libadwaita apps: Mountain's dark and flat caption buttons for new accounts (skel) and old ones (mountain-user-setup); Flatpak apps read the folders
   for v in 3.0 4.0; do assert_grep 'mountain-gtk' $X/etc/skel/.config/gtk-$v/gtk.css; done
   assert_grep '@define-color window_bg_color #121212;' $X/etc/skel/.config/gtk-4.0/gtk.css
@@ -1146,10 +1149,11 @@ check_phase38() { # v7.3 style: one title-bar colour, Disks icon in the one icon
   assert_grep 'window.background { background-color: #121212; }' $X/etc/skel/.config/gtk-4.0/gtk.css # plain GTK 4 apps (Welcome) ignore the colour names
   assert_grep 'frame > button, stackswitcher > button { background: #1e1e1e; }' $X/etc/skel/.config/gtk-4.0/gtk.css # Welcome's card rows and tabs were the theme's #3a3a3a (v7.3 run 4: luminance 0.22)
   assert_grep 'window.background, .background' $X/etc/skel/.config/gtk-3.0/gtk.css # Adwaita GTK 3 hard-codes its greys
-  grep -q 'cat "\$g" 2>/dev/null || true; cat "\$t"' $X/usr/libexec/mountain-user-setup || fail "gtk.css must be appended after KDE's @import"
+  grep -q "sed '/mountain-gtk/,\$d' \"\$g\" 2>/dev/null || true; cat \"\$t\"" $X/usr/libexec/mountain-user-setup || fail "gtk.css must be appended after KDE's @import (an older Mountain block replaced)"
+  assert_grep 'windowcontrols button > image' $X/etc/skel/.config/gtk-4.0/gtk.css # libadwaita 1.6+ draws the round disc on the icon
   assert_grep '@define-color theme_bg_color #121212;' $X/etc/skel/.config/gtk-3.0/gtk.css
   assert_grep 'windowcontrols button { border-radius: 0;' $X/etc/skel/.config/gtk-4.0/gtk.css
-  assert_grep 'grep -qs mountain-gtk' $X/usr/libexec/mountain-user-setup
+  assert_grep "sed -n '/mountain-gtk/,\$p'" $X/usr/libexec/mountain-user-setup # unchanged block: file left alone
   assert_grep 'xdg-config/gtk-4.0:ro' $X/usr/libexec/mountain-flatpak-policy
   true
 }
@@ -1371,6 +1375,63 @@ check_phase48() { # v7.6 readiness audit: app auto-updates, sign-in health check
   systemctl is-enabled mountain-app-updates.timer >/dev/null || fail "app updates timer not enabled"
   local y=/usr/share/applications/io.github.ublue_os.yafti_gtk.desktop
   [[ ! -e $y ]] || grep -q '^NoDisplay=true' $y || fail "Bazzite Portal is listed in Start"
+}
+
+check_phase49() { # v7.7 download gate: a program from the internet runs only after the user trusts it (SELinux, kernel-enforced)
+  local X=${MOUNTAIN_ROOT:-} c=${MOUNTAIN_ROOT:-}/usr/share/selinux/packages/mountain/mountain-gate.cil
+  assert_file $c
+  assert_grep '^(deny domain mountain_download_t (file (execute execute_no_trans entrypoint)))$' $c
+  assert_grep '^(filecon "HOME_DIR/Downloads" dir ' $c
+  assert_grep '^(typetransition unconfined_t user_home_dir_t dir "Downloads" mountain_download_t)$' $c
+  assert_file $X/usr/libexec/mountain-gate
+  [[ -n $X || -x /usr/libexec/mountain-gate ]] || fail "mountain-gate is not executable"
+  bash -n $X/usr/libexec/mountain-gate || fail "mountain-gate has a syntax error"
+  assert_grep 'ExecStart=/usr/libexec/mountain-gate watch' $X/usr/lib/systemd/system/mountain-gate.service
+  assert_grep '^Exec=/usr/libexec/mountain-gate trust %F$' $X/usr/share/kio/servicemenus/mountain-trust.desktop
+  assert_grep 'chcon -t mountain_download_t "$dl"' $X/usr/libexec/mountain-user-setup
+  # v7.7: "updates stopped" warning (daily user timer)
+  assert_grep 'ExecStart=/usr/libexec/mountain-update-age' $X/usr/lib/systemd/user/mountain-update-age.service
+  bash -n $X/usr/libexec/mountain-update-age || fail "mountain-update-age has a syntax error"
+  if [[ -n $X ]]; then assert_grep 'mountain-update-age.timer' recipes/common.yml; fi
+  if [[ -z $X ]]; then # built image: the module is in the policy, Downloads gets the label, the watcher runs
+    semodule -l | grep -qx mountain-gate || fail "SELinux module mountain-gate not loaded"
+    matchpathcon -m dir /var/home/someone/Downloads | grep -q ':mountain_download_t:' || fail "Downloads is not labelled for the gate"
+    [[ $(systemctl is-enabled mountain-gate.service 2>/dev/null) == enabled ]] || fail "mountain-gate.service not enabled"
+    assert_grep 'Mountain: icon and title above the preview' /usr/share/kwin/tabbox/thumbnail_grid/contents/ui/main.qml # Alt+Tab
+    c=$(find /usr/share/icons/We10X-dark -name 'window-close.svg' -print -quit) # #43: a plain ×, not We10X's red circle
+    [[ -n $c && $(readlink -f "$c") == /usr/share/icons/breeze-dark/* ]] || fail "window-close is not Breeze's plain × ($c)"
+    for u in plasma-gmenudbusmenuproxy plasma-baloorunner; do # v7.7 RAM: helpers Mountain never uses
+      [[ $(readlink /etc/systemd/user/$u.service) == /dev/null ]] || fail "$u not masked"
+    done
+  else
+    for u in plasma-gmenudbusmenuproxy plasma-baloorunner; do assert_grep "^        - $u.service" recipes/common.yml; done
+    assert_grep '^      - download-gate.sh' recipes/common.yml
+    assert_grep 'mountain-gate.service' recipes/common.yml
+  fi
+}
+
+check_phase50() { # v7.8 web protection: dangerous sites blocked for every app (Quad9 DNS), Firefox's own protection locked on
+  local X=${MOUNTAIN_ROOT:-}
+  bash -n $X/usr/libexec/mountain-dns || fail "mountain-dns has a syntax error"
+  assert_grep '^DNS=9.9.9.9#dns.quad9.net ' $X/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf
+  assert_grep '^Domains=~.$' $X/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf # every name to Quad9
+  assert_grep 'PORTAL|LIMITED) \[\[ -e $RUN \]\] || off' $X/usr/libexec/mountain-dns # Wi-Fi sign-in pages keep working
+  assert_grep 'up|dhcp4-change|dhcp6-change) exec /usr/libexec/mountain-dns link' $X/usr/lib/NetworkManager/dispatcher.d/60-mountain-dns
+  assert_grep 'exec /usr/libexec/mountain-dns auto "$CONNECTIVITY_STATE"' $X/usr/lib/NetworkManager/dispatcher.d/60-mountain-dns
+  assert_grep '^DNSOverTLS=opportunistic$' $X/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf
+  assert_grep '^ExecStart=/usr/libexec/mountain-dns on$' $X/usr/lib/systemd/system/mountain-dns.service
+  assert_grep '^\[connectivity\]$' $X/usr/lib/NetworkManager/conf.d/19-mountain-connectivity.conf
+  python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["policies"]; assert p["Preferences"]["browser.safebrowsing.malware.enabled"]["Status"]=="locked"; assert p["HttpsOnlyMode"]=="enabled"' \
+    $X/usr/share/mountain/firefox/policies.json || fail "Firefox protection policies missing or invalid"
+  assert_grep 'org.mozilla.firefox.systemconfig' $X/usr/libexec/mountain-flatpak-policy
+  assert_grep 'then echo web=on' $X/usr/libexec/mountain-security # Security page: App & browser protection shows it
+  assert_grep 'sec.v("web")' $X/usr/share/plasma/plasmoids/org.mountain.settings/contents/ui/SecurityPage.qml
+  if [[ -z $X ]]; then
+    for f in /usr/libexec/mountain-dns /usr/lib/NetworkManager/dispatcher.d/60-mountain-dns; do [[ -x $f ]] || fail "$f not executable"; done
+    [[ $(systemctl is-enabled mountain-dns.service 2>/dev/null) == enabled ]] || fail "mountain-dns.service not enabled"
+  else
+    assert_grep '^        - mountain-dns.service' recipes/common.yml
+  fi
 }
 
 phases=$(declare -F | awk '{print $3}' | grep -E '^check_phase[0-9]+$' | sort -V)

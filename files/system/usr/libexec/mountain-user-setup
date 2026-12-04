@@ -48,11 +48,15 @@ url() { python3 -c 'import sys,urllib.parse;print("file://"+urllib.parse.quote(s
 # solid app windows (see-through ones made KWin redraw the blur behind every app: smearing); Windows' "Bulgarian (Phonetic)"
 [[ -f $cfg/Kvantum/kvantum.kvconfig ]] && sed -i 's/^theme=BlackGlass$/theme=BlackGlassSolid/' "$cfg/Kvantum/kvantum.kvconfig"
 # GTK/libadwaita apps get Mountain's dark (kde-gtk-config only adds "@import 'colors.css'" to gtk.css, and libadwaita ignores those names):
-# add the shipped gtk.css after whatever is there, once (marker mountain-gtk), so accounts from before v7.3 get it too;
-# after, because KDE's "@import 'colors.css'" must stay first (an @import after rules is dropped) and the later colours win
+# add the shipped gtk.css after whatever is there (marker mountain-gtk), so accounts from before v7.3 get it too;
+# after, because KDE's "@import 'colors.css'" must stay first (an @import after rules is dropped) and the later colours win.
+# v7.7: an older Mountain block is replaced (it never got fixes before); what precedes it is kept.
+# shortcut: the Mountain block runs to the end of the file, so lines a user added after it go too; mark its end if that matters
 for v in 3.0 4.0; do
   g=$cfg/gtk-$v/gtk.css; t=${MOUNTAIN_SKEL_GTK:-/etc/skel/.config}/gtk-$v/gtk.css
-  if [[ -f $t ]] && ! grep -qs mountain-gtk "$g"; then mkdir -p "$cfg/gtk-$v"; { cat "$g" 2>/dev/null || true; cat "$t"; } > "$g.new" && mv "$g.new" "$g"; fi
+  [[ -f $t ]] || continue
+  [[ "$(sed -n '/mountain-gtk/,$p' "$g" 2>/dev/null)" == "$(cat "$t")" ]] && continue
+  mkdir -p "$cfg/gtk-$v"; { sed '/mountain-gtk/,$d' "$g" 2>/dev/null || true; cat "$t"; } > "$g.new" && mv "$g.new" "$g"
 done
 [[ -f $cfg/kxkbrc ]] && sed -i 's/^VariantList=,phonetic$/VariantList=,bas_phonetic/' "$cfg/kxkbrc"
 # File Explorer's Home on its real path too (the status bar said "0 B free" for /home/...)
@@ -94,6 +98,10 @@ add "$(url "$(dir PICTURES Pictures)")" Pictures folder-pictures
 add "$(url "$(dir MUSIC Music)")" Music folder-music
 add "$(url "$(dir VIDEOS Videos)")" Videos folder-videos
 add "trash:/" "Recycle Bin" user-trash
+# download gate: Downloads carries the "from the internet" label (folders made before v7.7 or by hand don't); only the folder,
+# so what was already trusted inside stays trusted (every login, cheap; no-op without SELinux)
+dl=$(xdg-user-dir DOWNLOAD 2>/dev/null || true); [[ -n $dl && $dl != "$HOME" ]] || dl=$HOME/Downloads
+mkdir -p "$dl" && chcon -t mountain_download_t "$dl" 2>/dev/null || true # chcon: a translated folder name has no rule of its own
 # game libraries as nested Btrfs subvolumes: snapshots skip them (no GBs kept after uninstalling a game); no-op off Btrfs
 for p in .local/share/Steam .var/app/com.valvesoftware.Steam .var/app/com.heroicgameslauncher.hgl Games; do
   [[ -e $HOME/$p ]] || { mkdir -p "$(dirname "$HOME/$p")"; btrfs subvolume create "$HOME/$p" >/dev/null 2>&1 || true; }

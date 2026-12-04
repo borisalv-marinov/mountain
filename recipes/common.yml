@@ -69,6 +69,8 @@ modules:
       - icons-finalize.sh
       - hardening.sh
       - protection.sh
+      - download-gate.sh # v7.7: downloaded programs run only after you trust them (SELinux)
+      - alttab.sh # v7.7: Alt+Tab shows icon and title above each preview (Windows 11), not an icon over it
 
   - type: default-flatpaks
     configurations:
@@ -99,6 +101,8 @@ modules:
         - mountain-signed-origin.service # a rebase-installed PC gets a signature-enforced origin
         - mountain-virus-definitions-auto.timer # virus definitions download by themselves: a minute after start, then daily (owner, 21 Nov)
         - mountain-app-updates.timer # Flatpak apps (all browsers) update once a day, quietly, not on metered networks
+        - mountain-gate.service # tells you when a downloaded program was blocked, with a Trust button
+        - mountain-dns.service # v7.8 web protection: Quad9 for every app, the network's DNS while a Wi-Fi sign-in page is up
         - mountain-protect-guard.service # root service: Active Protection stopped, frozen or paused by a program (not the admin password) is put back within 5 s
       disabled:
         - input-remapper.service # controller remapping daemon (~90 MB); advanced users can enable it
@@ -111,8 +115,11 @@ modules:
         - mountain-protect.service # Active Protection: real-time, local-only, light (watcher only; scans on demand)
         - mountain-gamemode.service # Game Mode: full power while a game runs (one pgrep every 5 s)
         - mountain-app-updates.timer # the user's own Flatpak apps, same rules
+        - mountain-update-age.timer # v7.7: tells you when the PC has stopped getting updates (older than 21 days)
       masked:
         - kunifiedpush-distributor.service # push notifications for KDE apps Mountain doesn't ship
+        - plasma-gmenudbusmenuproxy.service # v7.7 RAM: global-menu proxy; Mountain's apps keep menus in their windows (~28 MB)
+        - plasma-baloorunner.service # v7.7 RAM: file-index search for KRunner; indexing is off, so it never finds anything (~70 MB)
 
   - type: initramfs # boot splash watermark lives in the initramfs
 

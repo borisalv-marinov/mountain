@@ -142,6 +142,9 @@ blk e "" simple no enabled failed
 blk bazzite-flatpak-manager "Flatpak" simple no enabled active
 blk systemd-logind "Login" simple no static active
 blk bootc-status "Bootc" simple no enabled active
+blk greenboot-rollback "Greenboot Rollback trigger" oneshot yes enabled inactive
+blk selinux-autorelabel-mark "Mark the need to relabel after reboot" oneshot yes enabled inactive
+blk greenboot-healthcheck "Greenboot Health Checks Runner" oneshot yes enabled active
 SC
 chmod +x "$T/bin/systemctl"
 L=$(PATH=$T/bin:$PATH bash "$S" services)
@@ -149,6 +152,9 @@ ok '[[ $(head -1 <<<"$L") == $'"'"'id\tName\tStatus\tOffer'"'"' ]]' "services: h
 ok 'grep -q $'"'"'^a.service\tAudio thing\tRunning\tstop$'"'"' <<<"$L" && grep -q $'"'"'^c.service\tFirewall\tRunning\tstop$'"'"' <<<"$L" && grep -q $'"'"'^e.service\te\tFailed\tstart$'"'"' <<<"$L"' "services: description as name, start/stop offered"
 ok '! grep -q -e ^b.service -e ^d.service -e ^bazzite -e ^bootc -e ^gone <<<"$L"' "services: oneshot, idle static and image units hidden"
 ok 'grep -q $'"'"'^systemd-logind.service\tLogin\tRunning\t$'"'"' <<<"$L"' "services: session-critical unit offers nothing"
+ok '! grep -q -e ^greenboot-rollback -e ^selinux-autorelabel-mark <<<"$L"' "services: inactive one-shot jobs (rollback trigger, relabel mark) have no Start: hidden"
+ok 'grep -q $'"'"'^greenboot-healthcheck.service\tGreenboot Health Checks Runner\tRunning\t$'"'"' <<<"$L"' "services: recovery machinery offers nothing"
+ok '[[ $(tail -n +2 <<<"$L" | cut -f2 | paste -sd,) == "Audio thing,e,Firewall,Greenboot Health Checks Runner,Login" ]]' "services: sorted by name, like Windows"
 # Bulgarian session: friendly names in Bulgarian (the English ones stay above)
 LB=$(LANGUAGE=bg@mountain:bg MOUNTAIN_PROC=$F MOUNTAIN_NPROC=4 bash "$S" processes)
 ok 'grep -q $'"'"'^104	Интерфейс за администраторско съгласие	'"'"' <<<"$LB" && grep -q $'"'"'^113	Активна защита	'"'"' <<<"$LB" && grep -q $'"'"'^115	Команден шел	'"'"' <<<"$LB" && grep -q $'"'"'^106,107	Достъпност (2)	'"'"' <<<"$LB"' "bg: names in Bulgarian, merged rows too"

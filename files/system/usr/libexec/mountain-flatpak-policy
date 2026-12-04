@@ -15,4 +15,10 @@ for a in com.discordapp.Discord dev.vencord.Vesktop com.microsoft.Edge com.brave
 tight --filesystem=xdg-documents --filesystem=xdg-desktop org.onlyoffice.desktopeditors
 # one look for every Flatpak app: they read the same GTK settings (dark, font, icons) as the rest of the system (read-only)
 flatpak override --system --filesystem=xdg-config/gtk-3.0:ro --filesystem=xdg-config/gtk-4.0:ro || { echo "mountain-flatpak-policy: could not share the GTK look" >&2; rc=1; }
+# v7.8 web protection: Firefox's own policies (Safe Browsing locked on, HTTPS-Only, add-ons only from Mozilla's store).
+# Flatpak Firefox reads them from this extension folder; /var is not updated with the image, so copy them on every boot
+p=/var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/$(uname -m)/stable/policies
+if ! { mkdir -p "$p" && install -m 644 /usr/share/mountain/firefox/policies.json "$p/policies.json"; }; then
+  echo "mountain-flatpak-policy: could not install Firefox's protection policies" >&2; rc=1
+fi
 exit $rc

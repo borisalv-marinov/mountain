@@ -37,10 +37,10 @@ PlasmaCore.Dialog {
     objectName: "popupWindow"
     flags: Qt.WindowStaysOnTopHint
     location: {
-        if (Plasmoid.configuration.displayPosition === 1)
+        // v7.7: centred above the taskbar is a floating window too: at BottomEdge Plasma drops the frame's bottom border
+        // (square bottom corners, the bottom edge flush with the floating dock). Windows 11: rounded all round, a gap above
+        if (Plasmoid.configuration.displayPosition === 1 || Plasmoid.configuration.displayPosition === 2)
             return PlasmaCore.Types.Floating;
-        else if (Plasmoid.configuration.displayPosition === 2)
-            return PlasmaCore.Types.BottomEdge;
         else
             return Plasmoid.location;
     }
@@ -167,7 +167,7 @@ PlasmaCore.Dialog {
             horizMidPoint = screen.x + (screen.width / 2);
             vertMidPoint = screen.y + (screen.height / 2);
             x = horizMidPoint - width / 2;
-            y = screen.y + screen.height - height - offset - panelSvg.margins.top;
+            y = screen.y + screen.height - height - Kirigami.Units.smallSpacing; // v7.7: ~12 px seen above the floating dock, as Windows 11 (+smallSpacing showed 5 px, run 47247757685)
         } else if (Plasmoid.location === PlasmaCore.Types.BottomEdge) {
             horizMidPoint = screen.x + (screen.width / 2);
             appletTopLeft = parent.mapToGlobal(0, 0);

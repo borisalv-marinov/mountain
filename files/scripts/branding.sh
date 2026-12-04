@@ -23,10 +23,10 @@ printf '[General]\nLogoPath=%s\nName=%s\nWebsite=https://github.com/borisalv-mar
 
 # Version shown to users (Settings > About reads MOUNTAIN_VERSION): ID/VERSION_ID stay Bazzite's/Fedora's for the tools that parse them.
 sed -i '/^MOUNTAIN_\(VERSION\|BUILD\)=/d' "$o"
-printf 'MOUNTAIN_VERSION="%s"\nMOUNTAIN_BUILD="%s"\n' "${MOUNTAIN_VERSION:-7.6}" "$(date -u +%Y%m%d)" >> "$o"
+printf 'MOUNTAIN_VERSION="%s"\nMOUNTAIN_BUILD="%s"\n' "${MOUNTAIN_VERSION:-7.7}" "$(date -u +%Y%m%d)" >> "$o"
 grep -q '^MOUNTAIN_BUILD="[0-9]\{8\}"' "$o"
 # Info Center: show Mountain's version, not Fedora's VERSION_ID ("Mountain 45")
-printf 'UseOSReleaseVersion=false\nVersion=%s\n' "${MOUNTAIN_VERSION:-7.6}" >> /usr/share/kde-settings/kde-profile/default/xdg/kcm-about-distrorc
+printf 'UseOSReleaseVersion=false\nVersion=%s\n' "${MOUNTAIN_VERSION:-7.7}" >> /usr/share/kde-settings/kde-profile/default/xdg/kcm-about-distrorc
 # The first-run portal is Bazzite's (its text says Bazzite, links to Bazzite docs/Discord/Reddit): never listed in Start.
 # KDE Desktop Sharing (krfb): its remote-control prompt pre-ticks "allow without asking next time"; hidden here even if the recipe keeps it.
 for f in /usr/share/applications/io.github.ublue_os.yafti_gtk.desktop /usr/share/applications/org.kde.krfb*.desktop; do

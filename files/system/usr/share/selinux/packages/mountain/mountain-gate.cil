@@ -1,0 +1,26 @@
+; Mountain download gate (v7.7): a program that came from the internet does not run until you trust it.
+; ~/Downloads is labelled mountain_download_t; files created inside inherit the label, and keep it when moved within the
+; home folder (like Windows' "mark of the web"). The kernel then refuses to run any of them (execute, also mmap of a library)
+; for every domain, root included. Reading, opening, copying and deleting work as for any home file.
+; Trust = relabel to user_home_t (/usr/libexec/mountain-gate trust, after a virus scan).
+; Known limits: a script run through an interpreter (bash x.sh, python x.py) and Windows programs run through Wine are only
+; read, not executed, so they are not stopped here; a copy (cp) takes the label of its new folder.
+(type mountain_download_t)
+(roletype object_r mountain_download_t)
+; a home file in every other respect (same attributes as userdom_user_home_content(): files_type + user home content)
+(typeattributeset cil_gen_require file_type)
+(typeattributeset cil_gen_require non_security_file_type)
+(typeattributeset cil_gen_require non_auth_file_type)
+(typeattributeset cil_gen_require user_home_content_type)
+(typeattributeset file_type (mountain_download_t))
+(typeattributeset non_security_file_type (mountain_download_t))
+(typeattributeset non_auth_file_type (mountain_download_t))
+(typeattributeset user_home_content_type (mountain_download_t))
+; the gate itself (CIL deny, libsepol 3.6+): removes these permissions from every allow rule, unconfined_t's included
+(typeattributeset cil_gen_require domain)
+(deny domain mountain_download_t (file (execute execute_no_trans entrypoint)))
+; a Downloads folder made later (xdg-user-dirs at first sign-in) gets the label at once
+(typeattributeset cil_gen_require unconfined_t)
+(typeattributeset cil_gen_require user_home_dir_t)
+(typetransition unconfined_t user_home_dir_t dir "Downloads" mountain_download_t)
+(filecon "HOME_DIR/Downloads" dir (system_u object_r mountain_download_t ((s0) (s0))))

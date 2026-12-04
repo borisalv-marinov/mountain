@@ -22,7 +22,7 @@ ColumnLayout {
                 { t: i18n("Processor"), v: l[2] || i18n("Unknown"), i: "computer" },
                 { t: i18n("Installed RAM"), v: l[3] > 0 ? (l[3] / 1073741824).toFixed(1) + " GB" : i18n("Unknown"), i: "media-flash" },
                 { t: i18n("Graphics"), v: l[4] || i18n("Unknown"), i: "monitor" },
-                { t: i18n("Mountain version"), v: mtVer(l[1]), i: "help-about" }
+                { t: i18n("Mountain version"), v: mtVer(l[1]), i: "mountain-logo" } // v7.7: We10X draws help-about as two figures
             ];
         });
     }

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Mountain web protection: every app's name lookups go to Quad9, a non-profit resolver that refuses known malware and
+# phishing domains (Windows has this as "network protection"; macOS has none). Quad9 is systemd-resolved's global server for
+# every name (/usr/lib/systemd/resolved.conf.d/60-mountain-dns.conf: DNS=, Domains=~.), and the networks' own DNS servers
+# are not a default route, so nothing answers around Quad9 (resolved asks every default route at once, first answer wins:
+# v7.8 run 47221795487 showed that NetworkManager's global DNS only ADDS servers, and on.quad9.net said "NO").
+#   mountain-dns on      Quad9 only (boot, network up, internet reachable again)
+#   mountain-dns off     the network's own DNS (hotel/café Wi-Fi sign-in pages need it until you are signed in)
+#   mountain-dns auto STATE   from the NetworkManager dispatcher: PORTAL/LIMITED -> off, FULL -> on if Quad9 answers
+#   mountain-dns status
+# Owner switch: touch /etc/mountain/dns-off to keep the network's DNS (see docs/OWNER-GUIDE.md).
+set -uo pipefail
+RUN=/run/systemd/resolved.conf.d/99-mountain-network-dns.conf # runtime override: the network's DNS (removed by "on")
+log() { logger -t mountain-dns -- "$*" 2>/dev/null || true; echo "mountain-dns: $*"; }
+links() { nmcli -t -f DEVICE,STATE device 2>/dev/null | awk -F: '$2 ~ /^connected/ && $1 != "lo" {print $1}'; }
+route() { local l; for l in $(links); do resolvectl default-route "$l" "$1" 2>/dev/null || true; done; } # yes/no
+reload() { systemctl try-reload-or-restart systemd-resolved.service 2>/dev/null || true; }
+on() {
+  [[ -e /etc/mountain/dns-off ]] && { off; return; }
+  rm -f "$RUN"; reload; route no; log "web protection on (Quad9 only)"
+}
+off() {
+  mkdir -p "${RUN%/*}" && printf '[Resolve]\nDNS=\nDomains=\n' > "$RUN"; reload; route yes; log "network's own DNS"
+}
+reachable() { timeout 3 bash -c '</dev/tcp/9.9.9.9/853' 2>/dev/null || timeout 3 bash -c '</dev/tcp/9.9.9.9/53' 2>/dev/null; }
+case ${1:-} in
+  on) on ;;
+  off) off ;;
+  auto)
+    case ${2:-} in
+      PORTAL|LIMITED) [[ -e $RUN ]] || off ;; # a sign-in page or a network that blocks Quad9: its own DNS until the internet works
+      FULL) if [[ ! -e $RUN ]]; then route no # a renewed lease: NetworkManager may have made the link a default route again
+            elif reachable; then on; else log "Quad9 not reachable on this network: keeping its own DNS"; fi ;;
+    esac ;;
+  link) [[ -e $RUN ]] || route no ;; # a network came up or renewed its lease while protection is on
+  status) [[ -e $RUN ]] && echo network || echo on; resolvectl status --no-pager 2>/dev/null | sed -n '/^Global/,/^$/p' ;;
+  *) echo "usage: mountain-dns on|off|auto STATE|link|status" >&2; exit 2 ;;
+esac

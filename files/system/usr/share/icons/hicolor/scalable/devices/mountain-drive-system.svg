@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Mountain: "Local Disk (C:)" in This PC, a light drive like Windows' system drive (We10X's drive glyphs are dark) -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f4f4f4"/>
+      <stop offset="1" stop-color="#c9c9c9"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="22" width="52" height="22" rx="4" fill="url(#body)" stroke="#8a8a8a" stroke-width="1"/>
+  <rect x="10" y="36" width="30" height="3" rx="1.5" fill="#3a3a3a" opacity="0.55"/>
+  <circle cx="51" cy="37.5" r="2" fill="#3b82f6"/>
+  <path d="M10 34 L15 27 L18 31 L20 28.5 L24 34 Z" fill="#5a5a5a"/>
+</svg>

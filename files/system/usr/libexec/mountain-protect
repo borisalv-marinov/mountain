@@ -44,7 +44,7 @@ is_unverified() { # FILE [SHA256, "-" for none] -> reason, or nothing
   head=$(head -c 4 "$f" 2>/dev/null | od -An -c | tr -d ' ')
   [[ $head == 177ELF ]] && { echo "program"; return 0; }
   [[ $head == '#!'* ]] && { echo "script"; return 0; }
-  [[ -x $f ]] && { echo "executable"; return 0; }
+  [[ $(stat -c %A -- "$f" 2>/dev/null) == *x* ]] && { echo "executable"; return 0; } # mode bits: [[ -x ]] asks the kernel, and the download gate says no
   return 1
 }
 

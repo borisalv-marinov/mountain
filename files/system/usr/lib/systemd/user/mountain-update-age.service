@@ -1,0 +1,7 @@
+[Unit]
+Description=Mountain: tell the user when this PC has stopped getting updates (older than 21 days)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/mountain-update-age
+Nice=19

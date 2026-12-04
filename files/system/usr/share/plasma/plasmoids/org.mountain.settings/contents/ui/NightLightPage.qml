@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as QQC2
+import org.kde.plasma.components as PC3 // v7.7: Plasma's slider, as in Quick settings (the desktop style drew a tick per step)
 import org.kde.kirigami as Kirigami
 
 // Night light: kwinrc [NightColor] Active, Mode, NightTemperature (same keys as the quick-settings tile); --notify reaches KWin.
@@ -54,7 +55,7 @@ ColumnLayout {
             Layout.bottomMargin: 10
             spacing: 14
             GText { text: i18n("Warmth") }
-            QQC2.Slider {
+            PC3.Slider {
                 id: warmth
                 Layout.fillWidth: true
                 from: 500

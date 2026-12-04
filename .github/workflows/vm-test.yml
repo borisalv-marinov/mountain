@@ -19,9 +19,53 @@ on:
     - cron: "30 1 * * *"
 
 jobs:
-  vm:
-    name: Boot image in VM
+  # v7.7: the full run is split into parallel VMs, one per group of parts (about 2 h one after another, under 1 h side by
+  # side; free on a public repository). Every group runs the shared rows (sign-in, setup, perf, stability, shutdown) too.
+  # Parts that depend on each other stay together: taskmgr+session (Startup apps row), rollback+greenboot (reboot order).
+  # The full run passes only when every group passes, so it still counts for a merge; a quick run (inputs.parts) never does.
+  plan:
+    name: Plan the VM groups
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: read
+    outputs:
+      groups: ${{ steps.p.outputs.groups }}
+      mode: ${{ steps.p.outputs.mode }}
+      digest: ${{ steps.d.outputs.digest }}
+      digest_nvidia: ${{ steps.d.outputs.digest_nvidia }}
+    steps:
+      - id: p
+        env:
+          QUICK: ${{ inputs.parts }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "${QUICK// }" ]; then g=$(jq -cn --arg p "$QUICK" '[$p]'); m=quick
+          elif [ "$EVENT" = schedule ]; then g='["security","attack","rollback greenboot"]'; m=suite
+          else g='["gui apps","taskmgr session","security","attack hardware","startapps redraw","rollback greenboot"]'; m=full; fi
+          echo "groups=$g" >> "$GITHUB_OUTPUT"; echo "mode=$m" >> "$GITHUB_OUTPUT"; echo "$m: $g"
+      # v7.7 test first, publish second: main builds go to :candidate (recipe alt-tags), PCs follow :latest. The exact
+      # images tested are pinned here by digest; the promote job copies those digests, never a newer :candidate.
+      - id: d
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TAG: ${{ inputs.tag }}
+          CREDS: ${{ github.actor }}:${{ github.token }}
+        run: |
+          [ "$BRANCH" = main ] && [ -z "$TAG" ] || { echo "not main (or a tag was given): nothing to pin"; exit 0; }
+          for img in mountain mountain-nvidia; do
+            j=$(skopeo inspect --creds "$CREDS" "docker://ghcr.io/borisalv-marinov/$img:candidate")
+            rev=$(jq -r '.Labels["org.opencontainers.image.revision"] // empty' <<<"$j")
+            # a :candidate built from another commit (a branch, a newer push) is not what this run was asked to test
+            [ -z "$rev" ] || [ "$rev" = "$SHA" ] || [ "$GITHUB_EVENT_NAME" != workflow_run ] || { echo "::error::$img:candidate is from $rev, not $SHA"; exit 1; }
+            k=digest; [ $img = mountain-nvidia ] && k=digest_nvidia
+            echo "$k=$(jq -r .Digest <<<"$j")" >> "$GITHUB_OUTPUT"; echo "$img:candidate = $(jq -r .Digest <<<"$j") (revision ${rev:-unlabelled})"
+          done
+
+  vm:
+    name: VM (${{ matrix.parts }})
+    needs: plan
     runs-on: ubuntu-24.04 # 26.04 denies bib mounts
     timeout-minutes: 220 # v7.4 security rows add ~30 min (greenboot reboots); ~85 min of checks + up to ~25 min of test-only hardware installs (hwsim.sh) + ~25 min opening every Start app
     permissions:
@@ -31,10 +75,12 @@ jobs:
       fail-fast: false
       matrix:
         image: [mountain] # NVIDIA can't be tested without a GPU
+        parts: ${{ fromJSON(needs.plan.outputs.groups) }}
     env:
       IMG: ${{ matrix.image }}
       BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
-      PARTS: ${{ inputs.parts || (github.event_name == 'schedule' && 'security attack rollback greenboot') || '' }}
+      PARTS: ${{ matrix.parts }}
+      MODE: ${{ needs.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 # tests/vm: user-view checks (OCR, window census, every Start app)
         with:
@@ -70,24 +116,29 @@ jobs:
         id: tag
         env:
           TAG: ${{ inputs.tag }}
+          DIGEST: ${{ needs.plan.outputs.digest }}
         run: |
-          [ -n "$TAG" ] && { echo "tag=$TAG" >> "$GITHUB_OUTPUT"; echo "Using tag: $TAG"; exit 0; }
+          # "ref" is what follows the image name: ":tag" or "@sha256:..." (main: the digest the plan job pinned)
+          [ -n "$TAG" ] && { echo "ref=:$TAG" >> "$GITHUB_OUTPUT"; echo "Using tag: $TAG"; exit 0; }
           SAFE="${BRANCH//\//_}" # BlueBuild tags a branch with a slash as br-<a>_<b>-<ver>
-          # main builds are tagged "latest", branch builds "br-<branch>-<ver>"
-          if [ "$BRANCH" = main ]; then echo "tag=latest" >> "$GITHUB_OUTPUT"; echo "Using tag: latest"; exit 0; fi
+          # main builds are tagged "candidate" until this test passes (then "latest"), branch builds "br-<branch>-<ver>"
+          if [ "$BRANCH" = main ]; then
+            [ -n "$DIGEST" ] || { echo "::error::main run without a pinned candidate digest"; exit 1; }
+            echo "ref=@$DIGEST" >> "$GITHUB_OUTPUT"; echo "Using candidate $DIGEST"; exit 0
+          fi
           ALL=$(skopeo list-tags "docker://ghcr.io/borisalv-marinov/$IMG" | jq -r '.Tags[]')
           TAG=$(echo "$ALL" | grep -F -- "br-$SAFE-" | sort -V | tail -n 1 || true)
           [ -n "$TAG" ] || { echo "::error::no tag contains $SAFE"; echo "$ALL"; exit 1; }
           echo "Using tag: $TAG"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "ref=:$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build qcow2 with bootc-image-builder
         env:
-          TAG: ${{ steps.tag.outputs.tag }}
+          SUFFIX: ${{ steps.tag.outputs.ref }}
         run: |
           cd "$HOME/vm"
           echo "${{ github.token }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
-          REF="ghcr.io/borisalv-marinov/$IMG:$TAG"
+          REF="ghcr.io/borisalv-marinov/$IMG$SUFFIX"
           # test-only derived image: enable sshd + key auth (the shipped image stays untouched)
           cat > Containerfile <<EOF
           FROM $REF
@@ -171,7 +222,11 @@ jobs:
           # quick re-check (input parts): run only the named parts; setup, perf data, the stability rows and the shutdown always run
           part() { [ -z "${PARTS// }" ] || [[ " $PARTS " == *" $1 "* ]]; }
           for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
-          [ -z "${PARTS// }" ] || { [ "$GITHUB_EVENT_NAME" = schedule ] && QL="security suite" || QL="quick run"; echo "| $QL: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md; }
+          case $MODE in # full: one group of the parallel full run (counts for a merge only when every group passes)
+            full) echo "| full run, group: $PARTS (the other groups run in parallel VMs) | INFO | all groups must pass |" >> report.md ;;
+            suite) echo "| security suite, group: $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md ;;
+            *) [ -z "${PARTS// }" ] || echo "| quick run: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md ;;
+          esac
 
           if ! wait_ssh 600; then
             echo "| SSH up within 10 min | FAIL | never came up |" >> report.md
@@ -191,8 +246,12 @@ jobs:
           # wait for boot to settle first: moving /var/home while first-boot jobs write into it failed silently (no snapshots)
           R "timeout 300 systemctl is-system-running --wait >/dev/null 2>&1; true"
           # as its own unit on the VM: a dropped ssh connection ("Connection reset by peer") once cut the move off halfway
-          for _ in 1 2 3; do R "btrfs subvolume show /var/home >/dev/null 2>&1 || systemctl -q is-active mt-homesv || systemd-run --quiet --unit=mt-homesv bash -c 'mv /var/home /var/home.old && btrfs subvolume create /var/home && cp -a /var/home.old/. /var/home/ && rm -rf /var/home.old && restorecon -R /var/home'" && break; sleep 10; done
-          for _ in $(seq 150); do R "! systemctl -q is-active mt-homesv" && break; sleep 2; done
+          # bazzite-hardware-setup may reboot the VM once on first boot (seen: "shutdown.target has 'start' job queued"): retry until done
+          for _ in 1 2 3 4 5 6; do
+            R "timeout 300 systemctl is-system-running --wait >/dev/null 2>&1; [ \$(stat -c %i /var/home) = 256 ] || systemctl -q is-active mt-homesv || systemctl reset-failed mt-homesv 2>/dev/null; [ \$(stat -c %i /var/home) = 256 ] || systemctl -q is-active mt-homesv || systemd-run --quiet --unit=mt-homesv bash -c 'mv /var/home /var/home.old && btrfs subvolume create /var/home && cp -a /var/home.old/. /var/home/ && rm -rf /var/home.old && restorecon -R /var/home'" || true
+            for _ in $(seq 150); do R "! systemctl -q is-active mt-homesv" && break; sleep 2; done
+            R "[ \$(stat -c %i /var/home) = 256 ]" && break; sleep 20
+          done
           chk "/var/home is a Btrfs subvolume (Previous versions need it)" 1 "stat -c %i /var/home" '^256$'
 
           chk "os-release" 1 "grep PRETTY_NAME /etc/os-release" 'Mountain \(based on Bazzite\)'
@@ -392,6 +451,18 @@ jobs:
           QM move $((W-58)) $((H-58)); sleep 3; shot login-power-tooltip # review crop: bottom right, tooltip corners over the wallpaper
           QM click $((W-58)) $((H-58)); sleep 2; shot login-power-menu # Windows: power at the bottom right (Sleep, Restart, Shut down)
           QM key esc; sleep 1; QM click 640 200; sleep 1
+          # v7.7: a light band along the top edge of the sign-in clock view (vm-test 47049133118: 183 at the top row, 56 at 30 px).
+          # Brightness of the top rows of the first sign-in shot and of the shipped background image itself (diagnostic).
+          echo "| sign-in top edge brightness (rows 0/4/8/14/30) | INFO | shot: $(python3 -c "import glob;from PIL import Image;a=Image.open(sorted(glob.glob('shots/*-login-lock.png'))[0]).convert('L');print([a.getpixel((640,y)) for y in (0,4,8,14,30)])" 2>&1 | tail -1) image: $(R "base64 -w0 /usr/share/mountain/wallpaper.png" | base64 -d > wp.png 2>/dev/null; python3 -c "from PIL import Image;a=Image.open('wp.png').convert('L');w,h=a.size;print(w,h,[a.getpixel((w//2,y)) for y in (0,6,12,20,40)])" 2>&1 | tail -1) |" >> report.md
+          # v7.7 fix (Mountain's blurred picture under the sign-in UI): no edge row may be much brighter than the picture 30 px in
+          EB=$(python3 -c "
+          import glob; from PIL import Image
+          a = Image.open(sorted(glob.glob('shots/*-login-lock.png'))[0]).convert('L'); w, h = a.size
+          worst = max(a.getpixel((x, y)) - a.getpixel((x, 30 if y < 15 else h - 31)) for x in (w // 4, w // 2, 3 * w // 4) for y in list(range(15)) + list(range(h - 15, h)))
+          print(('ok ' if worst <= 25 else 'band ') + str(worst))" 2>&1 | tail -1)
+          # INFO, open item (PROBLEMS-AND-BUGS #38): the overlay fixes the Hello view (run 47221795487) but not the clock-only view,
+          # which seems to be another window; two fixes tried. PASS/FAIL again once the clock view is fixed
+          [ "${EB%% *}" = ok ] && r=PASS || r=INFO; echo "| sign-in: no light band along the top or bottom edge (open, clock view) | $r | brightest edge row vs 30 px in: +${EB#* } |" >> report.md
           QM type wrongpass; QM key ret; sleep 5; shot login-wrong
           QM type $LPW; QM key ret
           LT0=$(date +%s); LTD="never"
@@ -410,6 +481,10 @@ jobs:
           PS0=$(R "echo \$(pgrep -u looktest -x plasmashell),\$(pgrep -u looktest -x kwin_wayland)") # no silent restarts allowed
           echo "session pids: $PS0"
           chk "taskbar empty space is Mountain's (right-click = Task Manager)" 0 "grep -c 'plugin=org.mountain.taskbarspace' ~looktest/.config/plasma-org.kde.plasma.desktop-appletsrc" '^[1-9]'
+          # Start's bottom corners are square and its bottom hides behind the dock when Plasma does not treat the dock as floating
+          # (popups then get no gap and lose the border facing the panel): ask plasmashell itself
+          chk "taskbar: Plasma reports it floating (Start keeps its rounded bottom)" 2 "$LT dbus-send --session --print-reply --dest=org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript string:'panels().forEach(p => print(p.location + \" floating=\" + p.floating + \" \"))' 2>&1" '.'
+          chk "taskbar floats like a Mac dock (v7.7)" 0 "f=\$(grep -h '^floating=' ~looktest/.config/plasmashellrc | sort -u | paste -sd' '); echo \${f:-default}" '^(floating=1|default)$'
           chk "looktest session running" 0 "loginctl list-sessions --no-legend | grep looktest" 'looktest'
           RAM=$(R "free -m | awk '/Mem:/{print \$3}'")
           chk "RAM used (desktop)" 0 "free -m | awk '/Mem:/{print \$3\" MB used\"}'" 'MB used'
@@ -468,10 +543,16 @@ jobs:
           QM type firewall; sleep 3; shot start-search-firewall; QM key esc; sleep 1 # Mountain's Security, no KDE or firewalld pages
           QM move $((1180*W/1280)) $((780*H/800)); sleep 3; shot taskbar-hover-clock; QM move $((640*W/1280)) $((400*H/800))
           QM rclick $((1000*W/1280)) $((780*H/800)); sleep 2; shot taskbar-context-menu; QM key esc; sleep 1
+          # v7.7 (#37): Start was open here; a right-click on the taskbar closes it, as on Windows (the bright wallpaper shows where Start was)
+          SB=$(python3 -c "import glob;from PIL import Image;a=Image.open(sorted(glob.glob('shots/*-taskbar-context-menu.png'))[-1]).convert('L');print(a.getpixel((a.size[0]//2,a.size[1]*5//16)))" 2>&1 | tail -1)
+          [ "${SB:-0}" -gt 120 ] 2>/dev/null && r=PASS || r=FAIL; echo "| Start closes when the taskbar is right-clicked | $r | brightness where Start was: $SB |" >> report.md
           QM key esc; sleep 1 # closes Start too (it stayed open after the search above): the Win key below opens it, never closes it
-          QM key meta_l; sleep 3; QM move $((936*W/1280)) $((155*H/800)); sleep 1; shot start-all-pill-hover
-          QM click $((936*W/1280)) $((155*H/800)); sleep 2; shot start-all-apps
-          QM click $((936*W/1280)) $((155*H/800)); sleep 2; shot start-back-to-pinned; QM key esc; sleep 1
+          # the All pill is found on the start-menu shot (Start's place changes with its gap above the dock: a fixed point hit App Store, run 47236042388)
+          AP=$(convert "$(ls shots/*-start-menu.png | head -1)" -negate - 2>/dev/null | tesseract - stdout --psm 11 tsv 2>/dev/null | awk -F'\t' '$12=="All" && $10>0 {print int($7+$9/2), int($8+$10/2); exit}')
+          read -r AX AY <<< "${AP:-$((936*W/1280)) $((155*H/800))}"; echo "All pill at $AX,$AY (${AP:-fixed point})"
+          QM key meta_l; sleep 3; QM move $AX $AY; sleep 1; shot start-all-pill-hover
+          QM click $AX $AY; sleep 2; shot start-all-apps
+          QM click $AX $AY; sleep 2; shot start-back-to-pinned; QM key esc; sleep 1
           # the Win key toggles Start: it must be open for the All pill steps (an earlier Esc only clears the search; the taskbar menu's Esc leaves Start open)
           sdw() { convert "$(ls shots/*-$1.png | tail -1)" -negate - 2>/dev/null | tesseract - stdout --psm 11 2>/dev/null; } # OCR words of a shot (dark UI: inverted)
           for s in "start-all-pill-hover:for apps:Pinned" "start-all-apps:for apps:" "start-back-to-pinned:Pinned:"; do
@@ -483,7 +564,7 @@ jobs:
           QM key meta_l; sleep 3; QM type calc; sleep 3; shot start-search-best-match; QM key esc; QM key esc; sleep 1
           chk "start search has Best match" 0 "grep -c 'i18n(\"Best match\")' /usr/share/plasma/plasmoids/menu.11.enhanced/contents/ui/ItemMultiGridView.qml" '^1$'
           chk "Start footer has the Windows 11 darker band (U31, see start-menu shot)" 0 "grep -c 'id: footerBand' /usr/share/plasma/plasmoids/menu.11.enhanced/contents/ui/MenuRepresentation.qml" '^1$'
-          chk "Start geometry normal vs search (U21: same y/h means the shift is KWin's)" 2 "journalctl -b --no-pager -t plasmashell | grep -o 'mountain-start geometry.*' | tail -6 | paste -sd' '" 'mountain-start geometry'
+          chk "Start geometry normal vs search (U21: same y/h means the shift is KWin's)" 2 "journalctl -b --no-pager -t plasmashell | grep -o 'mountain-start geometry.*' | sed -E 's/mountain-start geometry ?//; s/resize /r:/; s/searching=//; s/ x=[0-9-]+//; s/ w=[0-9]+//; s/ item=/ i/; s/ (y|h)=/ \\1/g' | tail -8 | paste -sd','" '(true|false)'
           QM key meta_l; sleep 3 # the start menu open again for the steps below
           chk "menu.11.enhanced no QML errors" 0 "journalctl -b --no-pager -t plasmashell | grep -E 'menu\.11\.enhanced|org\.mountain' | grep -ciE 'is not a type|is not installed|Cannot assign|ReferenceError|TypeError|Error loading' || true" '^0$'
           chk "start launcher applet in appletsrc" 0 "grep -c '^plugin=menu.11.enhanced$' ~looktest/.config/plasma-org.kde.plasma.desktop-appletsrc" '^1$'
@@ -519,6 +600,18 @@ jobs:
           # v7 glass over a bright wallpaper: white desktop, Start menu, then File Explorer over a white window (blur and tint must stay dark)
           K -f org.mountain.settings; R "$LT /usr/libexec/mountain-background color '#FFFFFF'" >> bg-apply.txt 2>&1; sleep 12
           QM key meta_l; sleep 3; shot start-menu-bright-wallpaper; QM key esc; sleep 1
+          # v7.7: Start is rounded at all four corners and stands clear of the dock (it was square at the bottom, flush with it); judged over the bright wallpaper
+          SC=$(python3 -c "
+          import glob; from PIL import Image
+          a = Image.open(sorted(glob.glob('shots/*-start-menu-bright-wallpaper.png'))[-1]).convert('L'); w, h = a.size; cx = w // 2
+          dark = lambda x, y: a.getpixel((x, y)) < 70
+          top = next(y for y in range(h) if dark(cx, y)); bot = max(y for y in range(top, h - 60) if dark(cx, y))
+          ry = top + 10; left = cx; right = cx # walk out along a plain row above the search box (the middle row has app icons)
+          while left > 0 and dark(left - 1, ry): left -= 1
+          while right < w - 1 and dark(right + 1, ry): right += 1
+          corners = [not dark(x, y) for x, y in ((left, top), (right, top), (left, bot), (right, bot))]
+          print(('ok ' if all(corners) else 'square ') + 'corners=%s bottom=%d' % (''.join('r' if c else 'S' for c in corners), bot))" 2>&1 | tail -1)
+          [ "${SC%% *}" = ok ] && r=PASS || r=FAIL; echo "| Start menu: four rounded corners (TL TR BL BR) | $r | ${SC#* } |" >> report.md
           L kwrite; sleep 6; L dolphin; sleep 7; shot explorer-over-white-window; K -x dolphin; K -x kwrite
           chk "KWin blur effect is loaded" 0 "$LT dbus-send --session --print-reply --dest=org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded string:blur | awk '/boolean/{print \$2}'" '^true$'
           chk "KWin contrast effect is loaded" 2 "$LT dbus-send --session --print-reply --dest=org.kde.KWin /Effects org.kde.kwin.Effects.isEffectLoaded string:contrast | awk '/boolean/{print \$2}'" '^true$'
@@ -847,6 +940,8 @@ jobs:
           L 'konsole --hold -e /usr/libexec/mountain-ai codex'; sleep 90; shot ai-codex-install
           chk "codex installed" 2 "test -e ~looktest/.local/bin/codex && echo yes || echo no" '.'
           K -x konsole
+          chk "closing the terminal ends Codex too" 2 "sleep 3; pgrep -u looktest -l 'codex|mountain-ai' || echo none" '.' # INFO: a user closing the window expects it gone
+          K -f "'mountain-ai|codex'" # else it stays and is counted in the memory rows below
 
           # top bar switch
           R "$LT WAYLAND_DISPLAY=wayland-0 /usr/libexec/mountain-topbar off"; sleep 3; shot topbar-off
@@ -881,6 +976,19 @@ jobs:
           echo "| UI cost start menu open | INFO | $UIC_MENU |" >> report.md
           PS_RSS=$(echo "$UIC_IDLE" | grep -o 'plasmashell cpu=[0-9.]*% rss=[0-9]*' | grep -o '[0-9]*$')
           echo "| plasmashell idle RSS | INFO | ${PS_RSS} MB |" >> report.md
+          # v7.7 memory: real cost per program (PSS: shared libraries split between their users; RSS counts them whole for
+          # each), the 15 biggest and the sum, plus plasmashell's own heap (anon) vs mapped files: what a cut would save
+          cat > pss.sh <<'SH'
+          for d in /proc/[0-9]*; do
+            awk -v c="$(cat $d/comm 2>/dev/null)" '/^Pss:/{p=$2} /^Pss_Anon:/{a=$2} END{if (p) printf "%d %d %s\n", p, a, c}' $d/smaps_rollup 2>/dev/null
+          done | awk '{p[$3]+=$1; a[$3]+=$2; t+=$1} END{for (c in p) printf "%d %d %s\n", p[c]/1024, a[c]/1024, c; printf "%d 0 ~TOTAL\n", t/1024}' | sort -rn | head -16 |
+            awk '{printf "%s=%dMB(anon %d) ", $3, $1, $2}'
+          SH
+          R "cat > /tmp/pss.sh" < pss.sh
+          echo "| memory by program, idle (PSS) | INFO | $(R 'bash /tmp/pss.sh') |" >> report.md
+          chk "unused helpers are not running (menu proxy, file-index search)" 0 "pgrep -u looktest 'gmenudbusmenu|baloorunner' || echo none" '^none$'
+          chk "This PC: Local Disk (C:) has a drive icon, not a folder" 0 "grep -x 'Icon=mountain-drive-system' /var/home/.directory; ls /usr/share/icons/hicolor/scalable/devices/mountain-drive-system.svg >/dev/null && echo icon-installed" '^Icon=mountain-drive-system'
+          chk "File Explorer's details-pane button is an outlined i, as Windows 11 (not a person with ?)" 0 "readlink -f \$(find /usr/share/icons/We10X-dark -name documentinfo.svg | head -1)" 'breeze-dark/actions/.*/help-about.svg$'
 
           # app open time: QMP-free launch, ms until the first changed frame (cold, then warm)
           opent "File Explorer" dolphin dolphin
@@ -918,6 +1026,18 @@ jobs:
           QM key meta_l pgup; sleep 2; r=$(QM dragfps $((640*W/1280)) 12 $((500*W/1280)) $((300*H/800)) 3 | tail -1)
           echo "| frames seen while dragging a window | INFO | $r |" >> report.md; sleep 1; shot drag-showfps
           R "$LT dbus-send --session --print-reply --dest=org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect string:showfps" >/dev/null 2>&1
+          # v7.8 plan item 1: what our window frames (Aurorae SVG theme) cost KWin while a window is dragged, against KDE's Breeze frames.
+          # The VM draws on the CPU, so frame cost shows as KWin CPU time. INFO: decides whether the Windows-style buttons move onto Breeze
+          kcpu() { R "awk '{print \$14+\$15}' /proc/\$(pgrep -u looktest -x kwin_wayland | head -1)/stat"; }
+          deco() { R "$LT kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key library $1; $LT kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key theme $2; $LT dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure" || true; sleep 3; }
+          DECO=""
+          for d in "org.kde.kwin.aurorae.v2 __aurorae__svg__BlackGlass" "org.kde.breeze Breeze"; do
+            deco $d; QM key meta_l pgup; sleep 2; c0=$(kcpu)
+            f=$(QM dragfps $((640*W/1280)) 12 $((500*W/1280)) $((300*H/800)) 6 | tail -1 | grep -o 'fps=[0-9.]*'); c1=$(kcpu)
+            DECO="$DECO ${d%% *}: kwin=$(( (${c1:-0} - ${c0:-0}) * 100 / 600 ))% $f;"
+          done
+          R "for k in library theme; do $LT kwriteconfig6 --file kwinrc --group org.kde.kdecoration2 --key \$k --delete; done; $LT dbus-send --session --type=method_call --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure" || true; sleep 3 # back to Mountain's defaults
+          echo "| window frames: KWin CPU while dragging (ours vs Breeze) | INFO | $DECO |" >> report.md
           K -x dolphin; K -x konsole
           echo "| speed numbers | INFO |$SPEED alttab=$ALTTAB |" >> report.md
           # real-PC budgets for reference (this VM renders in software): open <= 500 ms warm, folder <= 150 ms, Alt+Tab <= 100 ms
@@ -941,7 +1061,7 @@ jobs:
           R "$LT python3 /tmp/names.py plasma-systemmonitor 100 > /tmp/tm-names.txt 2>&1; true"
           chk "Details tab: Windows names" 0 "grep -cxE 'Windows Explorer|Desktop Window Manager|Service Host: .*' /tmp/tm-names.txt" '^[1-9]'
           chk "Details tab: no kernel threads" 0 "grep -cE '^(kthreadd|kworker/|ksoftirqd/|rcu_|migration/)' /tmp/tm-names.txt || true" '^0$'
-          chk "Details tab: MB, not MiB" 0 "echo mib=\$(sed 's/\xe2\x80\x8b//g' /tmp/tm-names.txt | grep -cE '[KMG]iB\$') mb=\$(grep -cE '[0-9] [KMG]B\$' /tmp/tm-names.txt)" '^mib=0 mb=[1-9]'
+          chk "Details tab: MB, not MiB" 0 "echo mib=\$(sed 's/\xe2\x80\x8b//g' /tmp/tm-names.txt | grep -cE '[KMG]iB\$') mb=\$(grep -cE '[0-9][^[:alnum:]]*[kKMG]B\$' /tmp/tm-names.txt)" # Qt puts a no-break space before the unit '^mib=0 mb=[1-9]'
           chk "process table face: no QML errors" 0 "journalctl -b --no-pager | grep 'org.kde.ksysguard.processtable' | grep -ciE 'is not a type|ReferenceError|TypeError|Error loading|is not installed' || true" '^0$'
           R "cat /tmp/tm-names.txt" > tm-names.txt 2>&1 || true
           R "cat /usr/share/ksysguard/sensorfaces/org.kde.ksysguard.processtable/contents/ui/ProcessTableView.qml" > processtable-qml.txt 2>&1 || true
@@ -1042,7 +1162,7 @@ jobs:
           P "systemd-analyze; systemd-analyze blame | head -30; systemd-analyze critical-chain" boot
           P "ls -la /etc/xdg/autostart ~looktest/.config/autostart" autostart
           P "journalctl -b --no-pager | grep -i -E 'llvmpipe|renderer|kwin|softpipe|swrast|virtio_gpu|virgl' | head -60; ls /dev/dri; (glxinfo -B || eglinfo | head -40) 2>&1" gpu
-          P "kreadconfig6 --file kwinrc --group Plugins --key x 2>&1; cat ~looktest/.config/kwinrc /etc/xdg/kwinrc 2>&1; $LT qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadedEffects 2>&1; $LT qdbus6 org.kde.KWin /KWin org.kde.KWin.supportInformation 2>&1 | head -120" kwin
+          P "kreadconfig6 --file kwinrc --group Plugins --key x 2>&1; cat ~looktest/.config/kwinrc /etc/xdg/kwinrc 2>&1; $LT dbus-send --session --print-reply --dest=org.kde.KWin /Effects org.freedesktop.DBus.Properties.Get string:org.kde.kwin.Effects string:loadedEffects 2>&1; $LT dbus-send --session --print-reply --dest=org.kde.KWin /KWin org.kde.KWin.supportInformation 2>&1 | head -120" kwin
           P "flatpak list --app; flatpak ps; rpm -q kdeconnect plasma-discover baloo input-remapper geoclue2 2>&1; balooctl6 status 2>&1" misc
           P "ps -eo pid,rss,pcpu,user,args --sort=-rss | head -25 | cut -c1-200" ps-args
           P "$LT systemctl --user list-unit-files --state=enabled --no-pager" user-unit-files
@@ -1319,6 +1439,35 @@ jobs:
           chk "sudo always asks for a password" 0 "grep -rsE '^[^#]*NOPASSWD' /etc/sudoers /etc/sudoers.d || echo none" '^none$'
           chk "polkit rules that skip the password" 2 "grep -ls 'Result.YES' /etc/polkit-1/rules.d/* /usr/share/polkit-1/rules.d/* 2>/dev/null | paste -sd' '" '.'
           chk "kernel lockdown (off by default: game drivers)" 2 "cat /sys/kernel/security/lockdown" '.'
+          # v7.7 download gate: the kernel refuses to run what came from the internet until the user trusts it
+          LU=$(R "id -u looktest")
+          chk "gate: SELinux enforcing, module loaded" 1 "echo \$(getenforce) \$(semodule -l | grep -x mountain-gate)" '^Enforcing mountain-gate$' # one line: grep matches per line
+          chk "gate: Downloads carries the internet label" 0 "stat -c %C ~looktest/Downloads" ':mountain_download_t:'
+          chk "gate: a downloaded program is refused by the kernel" 0 "{ $(TL 'cp /usr/bin/true ~/Downloads/mt-gate-test && chmod +x ~/Downloads/mt-gate-test; stat -c %C ~/Downloads/mt-gate-test; ~/Downloads/mt-gate-test; echo rc=$?'); } 2>&1 | paste -sd' ' -" 'mountain_download_t.*rc=126'
+          chk "gate: root is refused too" 0 "/var/home/looktest/Downloads/mt-gate-test; echo rc=\$?" 'rc=126'
+          chk "gate: still refused after moving it out of Downloads (keeps its mark)" 0 "$(TL 'mv ~/Downloads/mt-gate-test ~/mt-gate-moved; ~/mt-gate-moved; echo rc=$?')" 'rc=126'
+          chk "gate: a library from the internet does not load either" 0 "$(TL 'cp /usr/lib64/libz.so.1 ~/Downloads/mt-gate-lib.so; python3 -c "import ctypes; ctypes.CDLL(\"$HOME/Downloads/mt-gate-lib.so\")" 2>&1 | grep -oE "failed to map segment|Permission denied" | head -1')" 'failed to map segment|Permission denied'
+          chk "gate: programs not from the internet run as before" 0 "$(TL 'cp /usr/bin/true ~/Projects/mt-gate-own && ~/Projects/mt-gate-own; echo rc=$?; rm -f ~/Projects/mt-gate-own')" 'rc=0'
+          sleep 5
+          chk "gate: the watcher noticed and told the user" 0 "journalctl -u mountain-gate -b --no-pager | grep -E 'blocked /.*/looktest/(Downloads/mt-gate-test|mt-gate-moved) \(user looktest\)' | tail -1" 'blocked'
+          R "$(TL 'cp /usr/bin/true ~/Downloads/mt-gate-msg && chmod +x ~/Downloads/mt-gate-msg; ~/Downloads/mt-gate-msg')" || true; sleep 4 # a fresh block: the message lasts 30 s
+          shot gate-blocked-message
+          chk "gate: the message is on screen with a Trust button" 0 "pgrep -u looktest -af 'notify-send.*trust=Trust it.*Mountain blocked a downloaded program' | head -1" 'notify-send'
+          R "$LT dbus-send --session --type=method_call --dest=org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification uint32:\$(cat /run/user/$LU/mountain-gate.id)" || true
+          chk "gate: Trust (virus scan first) lets it run" 0 "{ $LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?'); } 2>&1 | paste -sd' ' -" 'trust=ok.*rc=0'
+          chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
+          R "pkill -u looktest -f 'mountain-gate blocked'; rm -rf ~looktest/mt-gate-moved ~looktest/Downloads/mt-gate-msg ~looktest/Downloads/MtGame ~looktest/Downloads/mt-gate-lib.so" || true
+          # v7.8 web protection: every app's lookups go to Quad9 (known malware/phishing domains refused); a Wi-Fi sign-in page
+          # gets the network's DNS until the internet works; Firefox's Safe Browsing is locked on from inside its sandbox
+          chk "web: Quad9 is the resolver for every name (dangerous sites blocked for every app)" 0 "[ \$(systemctl show -p Result --value mountain-dns.service) = success ] && resolvectl status --no-pager | sed -n '/^Global/,/^\$/p' | grep -E '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9' | grep -o -m1 '9[.]9[.]9[.]9'" '^9[.]9[.]9[.]9$'
+          chk "web: Quad9's own test page says this PC uses Quad9 (nothing answers around it)" 0 "echo \$(curl -s --max-time 15 https://on.quad9.net | grep -o -m1 -E 'YES|NO') \$(resolvectl status --no-pager | grep -E 'Default Route|Current DNS' | tr -s ' ' | paste -sd' ' | cut -c1-120)" '^YES'
+          chk "web: a Wi-Fi sign-in page gets the network's DNS, then Quad9 again" 0 "/usr/libexec/mountain-dns auto PORTAL >/dev/null; a=\$(test -e /run/systemd/resolved.conf.d/99-mountain-network-dns.conf && echo network); b=\$(resolvectl status --no-pager | sed -n '/^Global/,/^\$/p' | grep -cE '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9'); /usr/libexec/mountain-dns auto FULL >/dev/null; c=\$(resolvectl status --no-pager | sed -n '/^Global/,/^\$/p' | grep -cE '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9'); echo \"portal=\$a/\$b full=\$c\"" '^portal=network/0 full=[1-9]'
+          chk "web: NetworkManager notices Wi-Fi sign-in pages (connectivity check on)" 0 "NetworkManager --print-config 2>/dev/null | sed -n '/^\[connectivity\]/,/^\[/p' | grep -E '^(uri|enabled)=' | paste -sd' '" 'uri=http'
+          chk "web: Firefox sees Safe Browsing locked on (from inside its sandbox)" 0 "$LT flatpak run --command=cat org.mozilla.firefox /app/etc/firefox/policies/policies.json 2>&1 | grep -c '\"Status\": \"locked\"'" '^[1-9]'
+          # v7.8 privacy (macOS's orange dot, Windows' taskbar mic icon): a program recording shows the microphone on the taskbar
+          R "$LT sh -c '(timeout 10 pw-record /tmp/mt-mic.wav >/dev/null 2>&1 &)'" || true; sleep 5; shot privacy-mic-in-use
+          chk "privacy: microphone in use shows on the taskbar (INFO until the VM's audio source is known)" 2 "$LT busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems 2>&1; echo recordings=\$($LT pactl list short source-outputs 2>/dev/null | wc -l)" '.' # the shot privacy-mic-in-use shows the taskbar
+          R "rm -f /tmp/mt-mic.wav" || true
           fi # part security
           
           if part attack; then
@@ -1411,7 +1560,14 @@ jobs:
           R "$(TL 'printf "#!/bin/sh\ntouch /tmp/qa-script-ran\n" > ~/Downloads/qa-run.sh; chmod +x ~/Downloads/qa-run.sh; rm -f /tmp/qa-script-ran')"
           L dolphin --select /home/looktest/Downloads/qa-run.sh; sleep 7; QM key ret; sleep 4; shot qa-script-double-click
           chk "QA: a downloaded script opened with Return in File Explorer does not run by itself" 0 "test ! -e /tmp/qa-script-ran && echo not-run || echo RAN" '^not-run$'
-          QM key esc; sleep 1; K -x dolphin; R "rm -f /var/home/looktest/Downloads/qa-run.sh /tmp/qa-script-ran" || true
+          QM key esc; sleep 1; K -x dolphin; R "pkill -u looktest -o -x code; for _ in \$(seq 20); do pgrep -u looktest -x code >/dev/null || break; sleep 1; done" || true; R "rm -f /var/home/looktest/Downloads/qa-run.sh /tmp/qa-script-ran" || true
+          # the script opens in the editor: close it, or it covers later shots. Only VS Code's main process (the oldest), as closing
+          # its window does: a TERM to every VS Code process at once kills its helpers first and the main one aborts (int3)
+          # v7.8: a downloaded Windows program (.exe) does not run on Return either: no Wine on the system, so nothing opens it
+          R "$(TL 'printf "MZ\x90\x00 qa\n" > ~/Downloads/qa-setup.exe')"
+          L dolphin --select /home/looktest/Downloads/qa-setup.exe; sleep 7; QM key ret; sleep 4; shot qa-exe-double-click
+          chk "QA: a downloaded .exe opened with Return in File Explorer does not run" 0 "pgrep -u looktest -af 'wine|qa-setup.exe' | grep -vE 'pgrep|dolphin' | head -1 || true; echo end" '^end$'
+          QM key esc; sleep 1; K -x dolphin; R "rm -f /var/home/looktest/Downloads/qa-setup.exe" || true
           # v7.4: KDE's low-disk warning (freespacenotifier) fires before the disk is full: fill to half of its limit, expect the notification, clean up at once
           R "nohup $LT dbus-monitor --session \"interface='org.freedesktop.Notifications',member='Notify'\" > /tmp/qa-dbus.txt 2>&1 & sleep 2"
           R "T=\$(df -B1 --output=size /var/home | tail -1); A=\$(df -B1 --output=avail /var/home | tail -1); L=\$(( T/10 < 2048*1048576 ? T/10 : 2048*1048576 )); fallocate -l \$(( A - L/2 )) /var/home/qa-lowdisk-fill; df -h /var/home | tail -1"
@@ -1738,7 +1894,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: vm-test-report
+          name: vm-test-report-${{ strategy.job-index }} # one per parallel group
           path: |
             /home/runner/vm/report.md
             /home/runner/vm/*.png
@@ -1747,3 +1903,32 @@ jobs:
             /home/runner/vm/perf/*.txt
             /home/runner/vm/*.txt
             /home/runner/vm/serial.log
+
+  # v7.7 test first, publish second: only a full run on main that passed in every group publishes, and it publishes the
+  # exact digests the plan job pinned (a :candidate pushed meanwhile is never published untested). PCs follow :latest.
+  # shortcut: the NVIDIA image is published with the standard one (it has no GPU to boot on here); its own build-time image
+  # checks still gate it. Upgrade to an NVIDIA real-PC pass before promoting it once one exists.
+  promote:
+    name: Publish the tested image to PCs (latest)
+    needs: [plan, vm]
+    if: needs.plan.outputs.mode == 'full' && needs.plan.outputs.digest != ''
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - env:
+          D: ${{ needs.plan.outputs.digest }}
+          DN: ${{ needs.plan.outputs.digest_nvidia }}
+          CREDS: ${{ github.actor }}:${{ github.token }}
+        run: |
+          set -euo pipefail
+          for x in "mountain@$D" "mountain-nvidia@$DN"; do
+            img=${x%%@*}; dig=${x#*@}
+            [[ $dig == sha256:* ]] || { echo "::error::no pinned digest for $img"; exit 1; }
+            # same manifest, same digest: the cosign signature (stored by digest) stays valid for :latest
+            skopeo copy --all --preserve-digests --src-creds "$CREDS" --dest-creds "$CREDS" \
+              "docker://ghcr.io/borisalv-marinov/$img@$dig" "docker://ghcr.io/borisalv-marinov/$img:latest"
+            got=$(skopeo inspect --creds "$CREDS" --format '{{.Digest}}' "docker://ghcr.io/borisalv-marinov/$img:latest")
+            [ "$got" = "$dig" ] || { echo "::error::$img:latest is $got, expected $dig"; exit 1; }
+            echo "published $img:latest = $dig" >> "$GITHUB_STEP_SUMMARY"
+          done

@@ -24,5 +24,9 @@ AccentColor=0,120,212
 [Icons]
 Theme=We10X-dark
 
+[Locale]
+# sizes like Windows: "15.2 GB" (1024-based, JEDEC names), not "15.2 GiB" (KFormat: 0 IEC, 1 JEDEC, 2 metric)
+BinaryUnitDialect=1
+
 [WM]
 activeFont=Noto Sans,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1

@@ -1,0 +1,10 @@
+[Unit]
+Description=Mountain: check once a day (and after sign-in) that updates still arrive
+
+[Timer]
+OnStartupSec=10min
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

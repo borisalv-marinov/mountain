@@ -1,0 +1,15 @@
+{
+  "policies": {
+    "Preferences": {
+      "browser.safebrowsing.phishing.enabled": {"Value": true, "Status": "locked"},
+      "browser.safebrowsing.malware.enabled": {"Value": true, "Status": "locked"},
+      "browser.safebrowsing.downloads.enabled": {"Value": true, "Status": "locked"},
+      "browser.safebrowsing.downloads.remote.block_potentially_unwanted": {"Value": true, "Status": "locked"},
+      "browser.safebrowsing.downloads.remote.block_uncommon": {"Value": true, "Status": "locked"}
+    },
+    "HttpsOnlyMode": "enabled",
+    "ExtensionSettings": {
+      "*": {"install_sources": ["https://addons.mozilla.org/*"]}
+    }
+  }
+}

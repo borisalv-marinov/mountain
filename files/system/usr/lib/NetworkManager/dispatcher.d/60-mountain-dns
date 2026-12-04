@@ -1,0 +1,8 @@
+#!/bin/sh
+# Mountain web protection: the network's DNS while a Wi-Fi sign-in page is up, Quad9 only again once online; a network
+# that comes up (or renews its lease) is kept from answering around Quad9
+case $2 in
+  connectivity-change) exec /usr/libexec/mountain-dns auto "$CONNECTIVITY_STATE" ;;
+  up|dhcp4-change|dhcp6-change) exec /usr/libexec/mountain-dns link ;;
+esac
+exit 0

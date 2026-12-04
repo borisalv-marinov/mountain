@@ -96,11 +96,15 @@ services() { # id, Name (the unit's description, like Windows), Status, Offer (s
     awk 'function out(  n, st, o) {
            if (id == "") return
            # not meant to be started by hand: image plumbing, one-shot jobs that just run and finish, idle static units
-           if (id ~ /^(bazzite|bootc|ostree|fedora-atomic)-/ || (ty == "oneshot" && rae != "yes") || (uf == "static" && act != "active")) return
+           # v7.7: a one-shot job that is not active had a Start button ("Greenboot Rollback trigger", "Mark the need to
+           # relabel after reboot": a click could roll the system back or relabel it); only an active one (a state, e.g.
+           # loaded firewall rules) stays, with Stop
+           if (id ~ /^(bazzite|bootc|ostree|fedora-atomic)-/ || (ty == "oneshot" && (rae != "yes" || act != "active")) || (uf == "static" && act != "active")) return
            n = (d != "" && d != id ? d : id); if (d == "" || d == id) { sub(/\.service$/, "", n); gsub(/-/, " ", n) } # no description: the unit name in plain words
            st = (act == "active") ? "Running" : (act == "failed" ? "Failed" : "Stopped")
            o = (st == "Running") ? "stop" : "start"
            if (id ~ /^(dbus|dbus-broker|systemd-logind|polkit|plasmalogin|sddm)\.service$/) o = "" # stopping these ends the session
+           if (id ~ /(greenboot|relabel|rollback)/) o = "" # system recovery machinery: never by hand
            printf "%s\t%s\t%s\t%s\n", id, n, st, o
          }
          /^$/ {out(); id = d = ty = rae = uf = act = ""; next}
@@ -108,7 +112,7 @@ services() { # id, Name (the unit's description, like Windows), Status, Offer (s
           if (k == "Id") id = v; else if (k == "Description") d = v; else if (k == "Type") ty = v
           else if (k == "RemainAfterExit") rae = v; else if (k == "UnitFileState") uf = v; else if (k == "ActiveState") act = v}
          END {out()}' |
-    sort -t$'\t' -k3,3r -k2,2
+    sort -t$'\t' -k2,2f # by name, like Windows (was Stopped first)
 }
 
 service() { # start|stop|restart UNIT; systemctl asks polkit, which shows the admin password prompt
@@ -174,7 +178,7 @@ locked='^(plasmashell|kwin_.*|ksmserver|startplasma.*|plasma_session|systemd|dbu
 
 # Task Manager row icons (Windows shows one per process); a program without one gets its own name, which Task Manager
 # looks up as an icon and otherwise shows the generic program icon
-icons='kwin_wayland=preferences-system-windows|plasmashell=system-file-manager|kaccess=preferences-desktop-accessibility|at-spi2-registr=preferences-desktop-accessibility|at-spi-bus-laun=preferences-desktop-accessibility|polkit-kde-auth=dialog-password|baloo_file=system-search|baloorunner=system-search|cupsd=printer|inotifywait=security-high|tuned-ppd=battery|pipewire=audio-card|pipewire-pulse=audio-card|wireplumber=audio-card|bash=utilities-terminal|ksmserver=system-log-out|kded6=preferences-system|xdg-desktop-por=preferences-system|kdeconnectd=kdeconnect'
+icons='kwin_wayland=preferences-system-windows|plasmashell=system-file-manager|kaccess=preferences-desktop-accessibility|at-spi2-registr=preferences-desktop-accessibility|at-spi-bus-laun=preferences-desktop-accessibility|polkit-kde-auth=dialog-password|baloo_file=system-search|baloorunner=system-search|cupsd=printer|inotifywait=security-high|tuned-ppd=battery|pipewire=audio-card|pipewire-pulse=audio-card|wireplumber=audio-card|bash=utilities-terminal|ksmserver=system-log-out|kded6=preferences-system|xdg-desktop-por=preferences-system|kdeconnectd=kdeconnect|kactivitymanage=document-open-recent' # Activity history showed the generic "!" icon (vm-test 47049133118)
 
 launcher_id() { # comm (15 characters of the program name) -> app id of the launcher that starts that program, or nothing
   local c=${1//[^A-Za-z0-9._+-]/} id d f re

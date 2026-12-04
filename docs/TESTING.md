@@ -45,7 +45,11 @@ vm-test now boots the image on a recent QEMU (Fedora container) with `virtio-vga
 start menu → search "settings" → Settings, double-click a desktop folder, File Explorer, open a photo/PDF/text file
 (Gwenview/Okular/Notepad), file-type defaults (video/music/office/zip), drag a file into a folder, Steam, GeForce NOW,
 all four AI launchers (dry run) plus a real Codex install, top bar off/on, start-menu latency, logout, two reboots and
-a clean power-off. Every step leaves a screenshot in the `vm-test-report` artifact (`shots/`).
+a clean power-off. Every step leaves a screenshot in the `vm-test-report-N` artifacts (`shots/`).
+
+Since v7.7 a full run is six VMs side by side, one per group of parts (gui+apps, taskmgr+session, security,
+attack+hardware, startapps+redraw, rollback+greenboot); each also runs the shared rows. It takes under an hour instead
+of about two, and counts for a merge only when every group passes. The nightly security suite runs as three groups.
 
 Triggered runs (`workflow_run`) use the workflow file from `main`; to test a branch's new vm-test steps run
 `gh workflow run vm-test.yml --ref <branch>`.

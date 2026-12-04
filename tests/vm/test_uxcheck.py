@@ -51,6 +51,13 @@ expect({"every-.*": {"dark_window": True}}, lambda: (app((18, 18, 18)), Image.ne
 # GTK apps: libadwaita grey (#2d) is too light, Mountain dark (#121212) passes
 expect({"every-.*": {"dark_window": 0.12}}, lambda: app((45, 45, 45)), True)
 expect({"every-.*": {"dark_window": 0.12}}, lambda: app((18, 18, 18)), False)
+# v7.7: a window opening partly under the taskbar fails (VS Code opened 800 px tall on an 800 px screen); maximized and full screen pass
+def placed(geom, size=(1280, 800)):
+    Image.new("RGB", size, (90, 90, 90)).save(os.path.join(d, "05-every-y.png"))
+    json.dump({"geom": geom, "class": "y"}, open(os.path.join(d, "05-every-y.json"), "w"))
+expect({"every-.*": {"above_taskbar": 48}}, lambda: placed([40, 0, 1200, 800]), True)
+expect({"every-.*": {"above_taskbar": 48}}, lambda: placed([86, 0, 1108, 752]), False)
+expect({"every-.*": {"above_taskbar": 48}}, lambda: placed([0, 0, 1280, 800]), False)
 # the shipped rules: a cloud-gaming web app shows the vendor's site (white when its CSS fails to load in CI), so only Mountain's own apps are judged dark
 import re
 real = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ux-rules.json"), encoding="utf-8"))
