@@ -167,7 +167,7 @@ PlasmaCore.Dialog {
             horizMidPoint = screen.x + (screen.width / 2);
             vertMidPoint = screen.y + (screen.height / 2);
             x = horizMidPoint - width / 2;
-            y = screen.y + screen.height - height + Kirigami.Units.smallSpacing; // v7.7: ~12 px seen above the dock, as Windows 11 (the dialog's shadow margin adds ~17 px; largeSpacing*2 showed 33 px)
+            y = screen.y + screen.height - height - Kirigami.Units.smallSpacing; // v7.7: ~12 px seen above the floating dock, as Windows 11 (+smallSpacing showed 5 px, run 47247757685)
         } else if (Plasmoid.location === PlasmaCore.Types.BottomEdge) {
             horizMidPoint = screen.x + (screen.width / 2);
             appletTopLeft = parent.mapToGlobal(0, 0);
