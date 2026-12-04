@@ -295,7 +295,9 @@ jobs:
             [ -z "$M" ] && break; sleep 15
           done
           if [ -z "$M" ]; then echo "| flatpaks | PASS | all 7 present |" >> report.md
-          else echo "| flatpaks | FAIL | missing:$M |" >> report.md; fi
+          else echo "| flatpaks | FAIL | missing:$M |" >> report.md
+            # why (runs 47367123767, 47387*: system-flatpak-setup failed on the first boot, the serial log has no reason)
+            echo "| flatpaks: why (setup units' last lines) | INFO | \`$(R "journalctl --no-pager -o cat -u system-flatpak-setup -u bazzite-flatpak-manager | grep -iE 'error|fail|warn|timeout|resolv|could not' | tail -6 | cut -c1-160" 2>&1 | tr '\n|' ' /' | cut -c1-900)\` |" >> report.md; fi
 
           # desktop: autologin a fresh user, then exercise real use
           SESS=$(R "ls /usr/share/wayland-sessions | grep -i plasma | head -1")

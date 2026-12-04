@@ -3,8 +3,9 @@
 ; home folder (like Windows' "mark of the web"). The kernel then refuses to run any of them (execute, also mmap of a library)
 ; for every domain, root included. Reading, opening, copying and deleting work as for any home file.
 ; Trust = relabel to user_home_t (/usr/libexec/mountain-gate trust, after a virus scan).
-; Known limits: a script run through an interpreter (bash x.sh, python x.py) and Windows programs run through Wine are only
-; read, not executed, so they are not stopped here; a copy (cp) takes the label of its new folder.
+; Known limits: a script run through an interpreter (bash x.sh, python x.py) is only read, not executed, so it is not stopped
+; here (Windows programs under Wine are: Wine's mapping is refused and it aborts, VM-proven); a copy (cp) takes the label of its
+; new folder.
 (type mountain_download_t)
 (roletype object_r mountain_download_t)
 ; a home file in every other respect (same attributes as userdom_user_home_content(): files_type + user home content)
