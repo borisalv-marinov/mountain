@@ -29,9 +29,10 @@ ColumnLayout {
     readonly property int lvDev: v("selinux") !== "Enforcing" ? 2 : ((v("sb") === "off" || v("encrypted") === "no") ? 1 : 0)
     readonly property int lvSnap: v("snapshots") === "off" ? 1 : 0
     readonly property int lvUpd: v("rollback") === "yes" ? 0 : 1
+    readonly property int lvBak: v("backup") === "yes" ? 0 : 1 // no backup: recommended, as Windows asks for OneDrive backup
     readonly property int lvAcc: v("password") === "none" ? 2 : (v("screenlock") === "false" ? 1 : 0)
     readonly property bool loaded: s.fw !== undefined && ap.ap !== undefined
-    readonly property int overall: !loaded ? 0 : Math.max(lvAv, lvAp, lvFw, lvApp, lvDev, lvSnap, lvUpd, lvAcc) // every card shown, so banner and cards agree
+    readonly property int overall: !loaded ? 0 : Math.max(lvAv, lvAp, lvFw, lvApp, lvDev, lvSnap, lvUpd, lvAcc, lvBak) // every card shown, so banner and cards agree
     function start(what, cmd) {
         running = what;
         note = "";
@@ -192,7 +193,7 @@ ColumnLayout {
             Layout.alignment: Qt.AlignTop
             iconName: "drive-removable-media"
             title: i18n("Back up my files")
-            level: 1 // shortcut: always "recommended" (Pika's own state is not read yet); read its config once a run shows where it keeps it
+            level: sec.lvBak
             details: i18n("Copies your files to a USB drive or another PC. Previous versions stay on this disk; a backup survives a broken disk.")
             buttons: [
                 GlassButton { text: i18n("Set up backup"); onClicked: app.run("kstart --application org.gnome.World.PikaBackup") }
