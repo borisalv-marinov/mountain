@@ -1470,8 +1470,8 @@ jobs:
           # (Lutris/Heroic under ~/.var/app, Proton under ~/.local/share/Steam): a Wine-only SELinux domain would key on them
           cat > mt-wine.sh <<'SH'
           set -u; cd ~; d=~/.local/share/mt-wine
-          u=$(curl -fsSL --max-time 30 https://api.github.com/repos/Kron4ek/Wine-Builds/releases/latest | grep -oE 'https://[^"]+/wine-[0-9.]+-amd64\.tar\.xz' | head -1)
-          mkdir -p "$d" && curl -fsSL --max-time 300 "$u" | tar -xJ -C "$d" --strip-components=1 || { echo "no-wine url=$u"; exit 0; }
+          u=https://github.com/Kron4ek/Wine-Builds/releases/download/11.0/wine-11.0-amd64.tar.xz # pinned: the API hit the shared runner rate limit (run 47367123767)
+          mkdir -p "$d" && curl -fsSL --retry 3 --max-time 300 "$u" | tar -xJ -C "$d" --strip-components=1 || { echo "no-wine url=$u"; exit 0; }
           export WINEPREFIX=~/.mt-wineprefix WINEDEBUG=-all DISPLAY= WAYLAND_DISPLAY=
           h=$(find "$d" -path '*x86_64-windows/hostname.exe' | head -1)
           h32=$(find "$d" -path '*i386-windows/hostname.exe' | head -1)
