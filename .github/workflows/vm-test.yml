@@ -1474,16 +1474,23 @@ jobs:
           mkdir -p "$d" && curl -fsSL --max-time 300 "$u" | tar -xJ -C "$d" --strip-components=1 || { echo "no-wine url=$u"; exit 0; }
           export WINEPREFIX=~/.mt-wineprefix WINEDEBUG=-all DISPLAY= WAYLAND_DISPLAY=
           h=$(find "$d" -path '*x86_64-windows/hostname.exe' | head -1)
-          cp "$h" ~/Downloads/mt-gate.exe; cp "$h" ~/Projects/mt-own.exe
-          echo "own=$(timeout 240 "$d"/bin/wine ~/Projects/mt-own.exe 2>/dev/null | tr -d '\r' | tail -1)"
-          echo "downloaded=$(timeout 90 "$d"/bin/wine ~/Downloads/mt-gate.exe 2>&1 | tr -d '\r' | tail -1) label=$(stat -c %C ~/Downloads/mt-gate.exe | cut -d: -f3)"
+          h32=$(find "$d" -path '*i386-windows/hostname.exe' | head -1)
+          cp "$h" ~/Downloads/mt-gate.exe; cp "$h32" ~/Downloads/mt-gate32.exe; cp "$h" ~/Projects/mt-own.exe
+          o=$(timeout 240 "$d"/bin/wine ~/Projects/mt-own.exe 2>/dev/null | tr -d '\r' | tail -1); echo "own=$o"
+          ran() { local r; r=$(timeout 90 "$d"/bin/wine "$1" 2>&1 | tr -d '\r'); [[ -n $o && $r == *"$o"* ]] && echo ran || echo "refused($(echo "$r" | grep -m1 -oiE 'access denied|unhandled exception|bad exe|not.*valid|cannot|error[^,]*' | head -1))"; }
+          echo "downloaded=$(ran ~/Downloads/mt-gate.exe) downloaded32=$(ran ~/Downloads/mt-gate32.exe) label=$(stat -c %C ~/Downloads/mt-gate.exe | cut -d: -f3)"
+          /usr/libexec/mountain-gate trust ~/Downloads/mt-gate.exe >/dev/null 2>&1; echo "trusted=$(ran ~/Downloads/mt-gate.exe)"
           echo "dirs: $(stat -c '%n=%C' ~/.local/share ~/.var ~/.var/app ~/.local/share/Steam "$d/bin/wine" 2>&1 | sed 's/system_u:object_r://;s/unconfined_u:object_r://;s/:s0//' | paste -sd' ')"
-          "$d"/bin/wineserver -k 2>/dev/null; rm -rf "$d" ~/.mt-wineprefix ~/Downloads/mt-gate.exe ~/Projects/mt-own.exe
+          "$d"/bin/wineserver -k 2>/dev/null; rm -rf "$d" ~/.mt-wineprefix ~/Downloads/mt-gate.exe ~/Downloads/mt-gate32.exe ~/Projects/mt-own.exe
           SH
           R "cat > /tmp/mt-wine.sh && chmod 755 /tmp/mt-wine.sh" < mt-wine.sh || true
-          WO=$(R "$(TL 'timeout 600 bash /tmp/mt-wine.sh')" 2>&1 | grep -E '^(own|downloaded|dirs|no-wine)' | paste -sd' ' - | tr '|' '/' | cut -c1-600 || true)
-          echo "| gate spike (#85): a downloaded .exe under Wine (own= is the control; downloaded= the same exe from Downloads) | INFO | \`$WO\` |" >> report.md
-          R "pkill -u looktest -f 'wineserver|mt-wine'; rm -rf ~looktest/.local/share/mt-wine ~looktest/.mt-wineprefix ~looktest/Downloads/mt-gate.exe ~looktest/Projects/mt-own.exe" || true # when a timeout cut it short
+          WO=$(R "$(TL 'timeout 900 bash /tmp/mt-wine.sh')" 2>&1 | grep -E '^(own|downloaded|trusted|dirs|no-wine)' | paste -sd' ' - | tr '|' '/' | cut -c1-700 || true)
+          WN=$(R "journalctl -u mountain-gate -b --no-pager | grep -c 'blocked .*/mt-gate\(32\)\?\.exe'" 2>/dev/null || true)
+          # PASS: the control ran, both downloaded programs were refused (64 and 32 bit), the user was told, Trust lets it run.
+          # INFO when no Wine could be fetched (GitHub down): no proof either way
+          case "$WO" in no-wine*) r=INFO ;; *) [[ $WO =~ own=[^[:space:]]+\ downloaded=refused.*downloaded32=refused.*trusted=ran ]] && [ "${WN:-0}" -ge 1 ] && r=PASS || r=FAIL ;; esac
+          echo "| gate: a downloaded Windows program does not run under Wine (Lutris, Heroic, Proton use Wine; Trust lets it run) | $r | \`$WO told=$WN\` |" >> report.md
+          R "pkill -u looktest -f 'wineserver|mt-wine|mountain-gate blocked'; rm -rf ~looktest/.local/share/mt-wine ~looktest/.mt-wineprefix ~looktest/Downloads/mt-gate.exe ~looktest/Downloads/mt-gate32.exe ~looktest/Projects/mt-own.exe" || true # when a timeout cut it short
           # v7.8 web protection: every app's lookups go to Quad9 (known malware/phishing domains refused); a Wi-Fi sign-in page
           # gets the network's DNS until the internet works; Firefox's Safe Browsing is locked on from inside its sandbox
           chk "web: Quad9 is the resolver for every name (dangerous sites blocked for every app)" 0 "[ \$(systemctl show -p Result --value mountain-dns.service) = success ] && resolvectl status --no-pager | sed -n '/^Global/,/^\$/p' | grep -E '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9' | grep -o -m1 '9[.]9[.]9[.]9'" '^9[.]9[.]9[.]9$'
