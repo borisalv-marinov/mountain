@@ -4,3 +4,5 @@ ShadowSize=ShadowLarge
 [Windeco]
 TitleAlignment=AlignLeft
 DrawBorderOnMaximizedWindows=false
+# v7.8: Breeze frames; the default buttons were tiny chevrons in a short title bar, Windows-sized targets need the large ones
+ButtonSize=ButtonLarge
