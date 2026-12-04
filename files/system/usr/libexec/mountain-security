@@ -13,6 +13,13 @@
 #   mountain-security reset           Reset this PC, keep my files (removes system changes made on this PC)
 # Definitions download by themselves (mountain-virus-definitions-auto.timer: a minute after start, then daily; owner, 21 Nov) and on Scan now / Update definitions.
 set -uo pipefail
+# a notice whose click opens the app, as clicking a Defender toast opens Windows Security (#44). The click needs notify-send
+# --wait, so it waits in its own session with every stream closed: a caller reading our output ($(...), the VM test's ssh)
+# never waits for the click (v7.4: it did, and the run stalled). MOUNTAIN_NOTIFY_PLAIN=1 (tests): a plain notice, at once.
+notify() { # APP ICON DESKTOP-ID TITLE BODY
+  if [[ ${MOUNTAIN_NOTIFY_PLAIN:-} == 1 ]]; then notify-send -a "$1" -i "$2" -h "string:desktop-entry:$3" "$4" "$5" 2>/dev/null; return 0; fi
+  setsid -f bash -c '[[ $(notify-send -a "$1" -i "$2" -h "string:desktop-entry:$3" -A default=Open --wait "$4" "$5" 2>/dev/null) == default ]] && exec kstart --application "$3"' notify "$@" </dev/null >/dev/null 2>&1 || true
+}
 state=${XDG_DATA_HOME:-$HOME/.local/share}/mountain
 quarantine=$state/quarantine
 db=${MOUNTAIN_CLAMAV_DB:-/var/lib/clamav}
@@ -173,9 +180,9 @@ scan() { # [--no-update] quick|full|DIR...
 scan_notify() { # right-click > Scan with Mountain Security
   local out; out=$(scan --no-update "$@")
   case $out in
-    *av_result=found*) notify-send -a "Security" -i security-low -h string:desktop-entry:org.mountain.security "Mountain Security" "Threat found and moved to quarantine." ;;
-    *av_result=clean*) notify-send -a "Security" -i security-high -h string:desktop-entry:org.mountain.security "Mountain Security" "No threats found." ;;
-    *) notify-send -a "Security" -i security-medium -h string:desktop-entry:org.mountain.security "Mountain Security" "No virus definitions yet. They download by themselves once the PC is online. Click to open Security." ;;
+    *av_result=found*) notify "Security" security-low org.mountain.security "Mountain Security" "Threat found and moved to quarantine." ;;
+    *av_result=clean*) notify "Security" security-high org.mountain.security "Mountain Security" "No threats found." ;;
+    *) notify "Security" security-medium org.mountain.security "Mountain Security" "No virus definitions yet. They download by themselves once the PC is online. Click to open Security." ;;
   esac 2>/dev/null
   echo "$out"
 }

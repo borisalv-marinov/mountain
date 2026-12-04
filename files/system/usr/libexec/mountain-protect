@@ -8,6 +8,13 @@
 # New executables and scripts are listed as "unverified" until you Allow, Quarantine or Delete them.
 #   mountain-protect daemon | status | on | off | allow FILE | allow-hash FILE | quarantine FILE | delete FILE | check FILE...
 set -uo pipefail
+# a notice whose click opens the app, as clicking a Defender toast opens Windows Security (#44). The click needs notify-send
+# --wait, so it waits in its own session with every stream closed: a caller reading our output ($(...), the VM test's ssh)
+# never waits for the click (v7.4: it did, and the run stalled). MOUNTAIN_NOTIFY_PLAIN=1 (tests): a plain notice, at once.
+notify() { # APP ICON DESKTOP-ID TITLE BODY
+  if [[ ${MOUNTAIN_NOTIFY_PLAIN:-} == 1 ]]; then notify-send -a "$1" -i "$2" -h "string:desktop-entry:$3" "$4" "$5" 2>/dev/null; return 0; fi
+  setsid -f bash -c '[[ $(notify-send -a "$1" -i "$2" -h "string:desktop-entry:$3" -A default=Open --wait "$4" "$5" 2>/dev/null) == default ]] && exec kstart --application "$3"' notify "$@" </dev/null >/dev/null 2>&1 || true
+}
 state=${XDG_DATA_HOME:-$HOME/.local/share}/mountain
 pdir=$state/protect
 mkdir -p "$pdir"
@@ -115,7 +122,7 @@ check() { # FILE...: count, flag unverified, scan the risky ones in a separate s
   if ((${#new[@]})); then
     f=$(esc "$(basename "${new[0]}")")
     ((${#new[@]} == 1)) && r="Unverified ${one}: $f." || r="${#new[@]} unverified files, including $f."
-    notify-send -a "Active Protection" -i security-medium -h string:desktop-entry:org.mountain.protection "Active Protection" "$r Review it in Active Protection." 2>/dev/null
+    notify "Active Protection" security-medium org.mountain.protection "Active Protection" "$r Review it in Active Protection."
   fi
   # 5 or more new files in one burst under a subfolder (Ark, Dolphin "Extract here", a folder moved in) are an extraction: all of
   # it is scanned in this one scan, so a .txt or .png from an archive is not skipped, and the result is one calm notification
@@ -151,7 +158,7 @@ check() { # FILE...: count, flag unverified, scan the risky ones in a separate s
     done
     if ((${#lk[@]})); then
       f=$(esc "$(basename "${lk[0]}")"); ((${#lk[@]} == 1)) && r="Unverified file, $lr: $f." || r="${#lk[@]} files could not be scanned, including $f."
-      notify-send -a "Active Protection" -i security-medium -h string:desktop-entry:org.mountain.protection "Active Protection" "$r Review it in Active Protection." 2>/dev/null
+      notify "Active Protection" security-medium org.mountain.protection "Active Protection" "$r Review it in Active Protection."
     fi
   fi
   for f in "${odd[@]:0:5}"; do # one scan each, through stdin; at most 5 per burst (each loads the definitions)
@@ -160,13 +167,13 @@ check() { # FILE...: count, flag unverified, scan the risky ones in a separate s
     grep -q '^av_result=found' <<<"$o" && found+=("$f")
   done
   if ((! ${#found[@]})); then
-    ((xn >= 5)) && [[ $res == av_result=clean ]] && notify-send -a "Active Protection" -i security-high -h string:desktop-entry:org.mountain.protection "Active Protection" "Checked ${#files[@]} extracted files: no threats found." 2>/dev/null
+    ((xn >= 5)) && [[ $res == av_result=clean ]] && notify "Active Protection" security-high org.mountain.protection "Active Protection" "Checked ${#files[@]} extracted files: no threats found."
     return 0
   fi
   echo x >> "$pdir/threats"
   for f in "${found[@]}"; do qmove "$f" || echo "note=could not quarantine $f"; drop "$f"; done
   f=$(basename -- "${found[0]}"); f=$(iconv -f UTF-8 -t UTF-8 -c <<<"${f//[$'\n\t']/ }")
-  notify-send -a "Active Protection" -i security-low -h string:desktop-entry:org.mountain.protection "Active Protection" "Threat blocked: $(esc "$f"). It was moved to quarantine." 2>/dev/null
+  notify "Active Protection" security-low org.mountain.protection "Active Protection" "Threat blocked: $(esc "$f"). It was moved to quarantine." 2>/dev/null
 }
 infound() { local x; for x in "${found[@]}"; do [[ $x == "$1" ]] && return 0; done; return 1; }
 sbscan() { systemd-run --user --wait --pipe --quiet --collect -p Nice=19 -p IOSchedulingClass=idle -p CPUQuota=50% "${props[@]}" /usr/libexec/mountain-security scan --no-update "$@"; }
@@ -222,7 +229,7 @@ daemon() {
 
 alive() { local p; for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null || { echo "a watcher stopped, see above" >&2; return 1; }; done; }
 down() { # tell the user (once until it runs again: a failing start retries every 30 s), then systemd restarts the service
-  [[ -e $down ]] || { : > "$down"; notify-send -a "Active Protection" -i security-low -h string:desktop-entry:org.mountain.protection "Active Protection" "Active Protection stopped (a file watcher failed). It starts again by itself in 30 seconds." 2>/dev/null; }
+  [[ -e $down ]] || { : > "$down"; notify "Active Protection" security-low org.mountain.protection "Active Protection" "Active Protection stopped (a file watcher failed). It starts again by itself in 30 seconds."; }
   exit 1
 }
 

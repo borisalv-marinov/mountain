@@ -1229,6 +1229,9 @@ jobs:
           R "$(TL 'echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > ~/Downloads/auto-eicar2.com')"; for _ in $(seq 40); do R "test -e ~looktest/Downloads/auto-eicar2.com" || break; sleep 3; done
           chk "Protection keeps scanning while a threat notice is open and unclicked (second file quarantined)" 2 "test ! -e ~looktest/Downloads/auto-eicar2.com && echo quarantined" '^quarantined$'
           chk "definitions: a new EICAR file is quarantined with no click before it (needs the definitions above)" 2 "test ! -e ~looktest/Downloads/auto-eicar.com && echo quarantined" '^quarantined$'
+          # #44: the "Threat blocked" notice opens Active Protection when clicked (a waiting notify-send with a default action,
+          # detached: this row's own ssh returned, so nothing waited for the click). na: no definitions, nothing was blocked
+          chk "a security notice opens its app when clicked (#44; INFO until a run shows whether Plasma keeps the waiting sender after the toast times out)" 2 "test -e ~looktest/Downloads/auto-eicar.com && echo na || { pgrep -u looktest -af 'notify-send.*desktop-entry:org.mountain.protection.*default=Open.*--wait' >/dev/null && echo open-on-click || echo no-click-action; }" '^(open-on-click|na)$'
           R "rm -f ~looktest/Downloads/auto-eicar.com ~looktest/Downloads/auto-eicar2.com; rm -f ~looktest/.local/share/mountain/quarantine/auto-eicar*.com"
           PAOFF # back to how the next rows expect it (on-demand scans must not race the watcher)
           R "$(TL 'mkdir -p ~/Downloads; echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > ~/Downloads/eicar.com')" # the harmless EICAR test file
@@ -1498,6 +1501,9 @@ jobs:
           chk "web: Quad9 is the resolver for every name (dangerous sites blocked for every app)" 0 "[ \$(systemctl show -p Result --value mountain-dns.service) = success ] && resolvectl status --no-pager | sed -n '/^Global/,/^\$/p' | grep -E '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9' | grep -o -m1 '9[.]9[.]9[.]9'" '^9[.]9[.]9[.]9$'
           chk "web: Quad9's own test page says this PC uses Quad9 (nothing answers around it)" 0 "echo \$(curl -s --max-time 15 https://on.quad9.net | grep -o -m1 -E 'YES|NO') \$(resolvectl status --no-pager | grep -E 'Default Route|Current DNS' | tr -s ' ' | paste -sd' ' | cut -c1-120)" '^YES'
           chk "web: a Wi-Fi sign-in page gets the network's DNS, then Quad9 again" 0 "/usr/libexec/mountain-dns auto PORTAL >/dev/null; a=\$(test -e /run/systemd/resolved.conf.d/99-mountain-network-dns.conf && echo network); b=\$(resolvectl status --no-pager | sed -n '/^Global/,/^\$/p' | grep -cE '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9'); /usr/libexec/mountain-dns auto FULL >/dev/null; c=\$(resolvectl status --no-pager | sed -n '/^Global/,/^\$/p' | grep -cE '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9'); echo \"portal=\$a/\$b full=\$c\"" '^portal=network/0 full=[1-9]'
+          # a network that blocks Quad9 (some workplaces, some countries) must still resolve names: the online check fails,
+          # mountain-dns switches to the network's DNS; when Quad9 is reachable again, protection comes back
+          chk "web: a network that blocks Quad9 still works (falls back to its own DNS, then Quad9 again)" 0 "nft add table inet mtq9 && nft add chain inet mtq9 o '{ type filter hook output priority 0; }' && nft add rule inet mtq9 o ip daddr '{ 9.9.9.9, 149.112.112.112 }' drop && nft add rule inet mtq9 o ip6 daddr '{ 2620:fe::fe, 2620:fe::9 }' drop; resolvectl flush-caches; nmcli networking connectivity check >/dev/null; for i in \$(seq 20); do test -e /run/systemd/resolved.conf.d/99-mountain-network-dns.conf && break; sleep 3; done; a=\$(/usr/libexec/mountain-dns status | head -1); b=\$(getent hosts fedoraproject.org >/dev/null && echo resolves || echo broken); nft delete table inet mtq9; nmcli networking connectivity check >/dev/null; sleep 3; /usr/libexec/mountain-dns auto FULL >/dev/null; echo \"blocked=\$a/\$b after=\$(/usr/libexec/mountain-dns status | head -1)\"" '^blocked=network/resolves after=on$'
           chk "web: NetworkManager notices Wi-Fi sign-in pages (connectivity check on)" 0 "NetworkManager --print-config 2>/dev/null | sed -n '/^\[connectivity\]/,/^\[/p' | grep -E '^(uri|enabled)=' | paste -sd' '" 'uri=http'
           chk "web: Firefox sees Safe Browsing locked on (from inside its sandbox)" 0 "$LT flatpak run --command=cat org.mozilla.firefox /app/etc/firefox/policies/policies.json 2>&1 | grep -c '\"Status\": \"locked\"'" '^[1-9]'
           # v7.8 privacy (macOS's orange dot, Windows' taskbar mic icon): a program recording shows the microphone on the taskbar
@@ -1970,7 +1976,11 @@ jobs:
             [ "sha256:$(sha256sum m.json | cut -d' ' -f1)" = "$dig" ] || { echo "::error::$img manifest bytes do not match $dig"; exit 1; }
             ct=$(grep -i '^content-type:' h.txt | tail -1 | cut -d' ' -f2- | tr -d '\r')
             curl -fsS -X PUT -H "Authorization: Bearer $tok" -H "Content-Type: $ct" --data-binary @m.json "$api/latest" -o /dev/null
-            got=$(skopeo inspect --creds "$CREDS" --format '{{.Digest}}' "docker://ghcr.io/borisalv-marinov/$img:latest")
+            # the registry can answer with the old tag for a few seconds after the write (run 47418632909): check for up to 2 min
+            for i in $(seq 12); do
+              got=$(skopeo inspect --creds "$CREDS" --format '{{.Digest}}' "docker://ghcr.io/borisalv-marinov/$img:latest" || true)
+              [ "$got" = "$dig" ] && break; sleep 10
+            done
             [ "$got" = "$dig" ] || { echo "::error::$img:latest is $got, expected $dig"; exit 1; }
             echo "published $img:latest = $dig" >> "$GITHUB_STEP_SUMMARY"
           done
