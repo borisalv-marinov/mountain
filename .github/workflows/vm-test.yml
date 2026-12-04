@@ -446,6 +446,14 @@ jobs:
           # 1. lock screen at start: no autologin, like the shipped image and Try Mountain
           LPW=glasstest2026
           R "userdel tester; useradd -m -c 'Look Test' looktest; echo looktest:$LPW | chpasswd; install -d -o looktest -g looktest ~looktest/.config ~looktest/.config/autostart ~looktest/.local ~looktest/.local/bin; cp /usr/bin/sleep ~looktest/.local/bin/mtm-autostart-test; printf '[Desktop Entry]\nType=Application\nName=Startup test\nExec=/home/looktest/.local/bin/mtm-autostart-test 99999\n' > ~looktest/.config/autostart/mtm-autostart-test.desktop; chown -R looktest: ~looktest/.config ~looktest/.local; systemctl restart display-manager" # one account on the sign-in screen, like a fresh PC
+          # the restart once left a black text console and no sign-in screen (run 47277156354; the boot's own sign-in passed): wait until the screen is not black (sign-in picture ~56, the console ~0), restart again at most twice
+          for DMT in 1 2 3; do
+            for i in $(seq 30); do
+              echo "screendump /tmp/dm.ppm" | Q >/dev/null; sudo python3 -c "from PIL import Image,ImageStat;import sys;sys.exit(ImageStat.Stat(Image.open('/tmp/dm.ppm').convert('L')).mean[0] < 15)" 2>/dev/null && break 2; sleep 2
+            done
+            [ $DMT -lt 3 ] && R "systemctl restart display-manager"
+          done
+          echo "| sign-in screen back after the test account was made (restarts needed; 1 = first try) | INFO | $DMT |" >> report.md
           sleep 30; W=1280; H=800; shot login-lock # clock and date only
           QM click 640 200; sleep 2; shot login-hello # "Hello, <name>", picture, password box
           QM move $((W-58)) $((H-58)); sleep 3; shot login-power-tooltip # review crop: bottom right, tooltip corners over the wallpaper
