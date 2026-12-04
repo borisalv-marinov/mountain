@@ -1229,6 +1229,9 @@ jobs:
           R "$(TL 'echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > ~/Downloads/auto-eicar2.com')"; for _ in $(seq 40); do R "test -e ~looktest/Downloads/auto-eicar2.com" || break; sleep 3; done
           chk "Protection keeps scanning while a threat notice is open and unclicked (second file quarantined)" 2 "test ! -e ~looktest/Downloads/auto-eicar2.com && echo quarantined" '^quarantined$'
           chk "definitions: a new EICAR file is quarantined with no click before it (needs the definitions above)" 2 "test ! -e ~looktest/Downloads/auto-eicar.com && echo quarantined" '^quarantined$'
+          # #44: the "Threat blocked" notice opens Active Protection when clicked (a waiting notify-send with a default action,
+          # detached: this row's own ssh returned, so nothing waited for the click). na: no definitions, nothing was blocked
+          chk "a security notice opens its app when clicked (#44; INFO until a run shows whether Plasma keeps the waiting sender after the toast times out)" 2"test -e ~looktest/Downloads/auto-eicar.com && echo na || { pgrep -u looktest -af 'notify-send.*desktop-entry:org.mountain.protection.*default=Open.*--wait' >/dev/null && echo open-on-click || echo no-click-action; }" '^(open-on-click|na)$'
           R "rm -f ~looktest/Downloads/auto-eicar.com ~looktest/Downloads/auto-eicar2.com; rm -f ~looktest/.local/share/mountain/quarantine/auto-eicar*.com"
           PAOFF # back to how the next rows expect it (on-demand scans must not race the watcher)
           R "$(TL 'mkdir -p ~/Downloads; echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > ~/Downloads/eicar.com')" # the harmless EICAR test file
