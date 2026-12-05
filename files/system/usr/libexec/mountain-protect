@@ -13,7 +13,10 @@ set -uo pipefail
 # never waits for the click (v7.4: it did, and the run stalled). MOUNTAIN_NOTIFY_PLAIN=1 (tests): a plain notice, at once.
 notify() { # APP ICON DESKTOP-ID TITLE BODY
   if [[ ${MOUNTAIN_NOTIFY_PLAIN:-} == 1 ]]; then notify-send -a "$1" -i "$2" -h "string:desktop-entry:$3" "$4" "$5" 2>/dev/null; return 0; fi
-  setsid -f bash -c '[[ $(notify-send -a "$1" -i "$2" -h "string:desktop-entry:$3" -A default=Open --wait "$4" "$5" 2>/dev/null) == default ]] && exec kstart --application "$3"' notify "$@" </dev/null >/dev/null 2>&1 || true
+  # its own short-lived unit: not in the sender's service (stopping Active Protection took the waiting notice with it, run 47485929313),
+  # and never waiting forever (Plasma keeps notices in its history): after 15 min it ends normally and the click does nothing;
+  # the app a click opens gets its own scope, so that time limit never closes it
+  systemd-run --user --quiet --collect -p RuntimeMaxSec=900 -- bash -c '[[ $(notify-send -a "$1" -i "$2" -h "string:desktop-entry:$3" -A default=Open --wait "$4" "$5" 2>/dev/null) == default ]] && exec systemd-run --user --scope --quiet --collect kstart --application "$3"' notify "$@" </dev/null >/dev/null 2>&1 || true
 }
 state=${XDG_DATA_HOME:-$HOME/.local/share}/mountain
 pdir=$state/protect
