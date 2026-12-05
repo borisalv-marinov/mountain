@@ -23,8 +23,19 @@ sub(r"(\n([ \t]*)// KWin\.WindowThumbnail needs a container)",
     r"\n\2    spacing: Kirigami.Units.smallSpacing"
     r"\n\2    Kirigami.Icon { source: model.icon; Layout.preferredWidth: Kirigami.Units.iconSizes.small; Layout.preferredHeight: Kirigami.Units.iconSizes.small }"
     r"\n\2    PlasmaComponents3.Label { Layout.fillWidth: true; text: model.caption; textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter }"
+    r"\n\2    PlasmaComponents3.ToolButton { // Mountain: the close button on the title row (Windows 11), not over the preview"
+    r"\n\2        id: closeButton"
+    r"\n\2        Layout.preferredWidth: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing * 2"
+    r"\n\2        Layout.preferredHeight: Layout.preferredWidth"
+    r"\n\2        visible: model.closeable && typeof tabBox.model.close !== 'undefined' && (thumbnailGridItem.containsMouse || closeButton.hovered || thumbnailGridItem.focus || Kirigami.Settings.tabletMode || Kirigami.Settings.hasTransientTouchInput)"
+    r"\n\2        icon.name: 'window-close-symbolic'"
+    r"\n\2        onClicked: tabBox.model.close(index)"
+    r"\n\2    }"
     r"\n\2}\1", "title row")
+# 4. KWin's own close button, anchored over the preview's top-right corner, goes (its copy is on the title row above)
+sub(r"\n\s*PlasmaComponents3\.Button \{\s*id: closeButton.*?tabBox\.model\.close\(index\);\s*\}\s*\}", "", "close button over the preview")
 open(p, "w", encoding="utf-8").write(s)
 PY
 grep -q 'Mountain: icon and title above the preview' "$f"
 ! grep -q 'anchors.verticalCenter: parent.bottom' "$f"
+[[ $(grep -c 'id: closeButton' "$f") == 1 ]] # exactly one close button: on the title row
