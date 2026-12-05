@@ -26,6 +26,9 @@ rm -f /tmp/phase.$$
 # every notify-send call, comments included, carries -a: the toast header names the app (rule of phase 33)
 bad_ns=$(grep -rn 'notify-send [^>]' $X/usr/libexec/mountain-* 2>/dev/null | grep -v 'notify-send -a ' || true)
 [[ -z $bad_ns ]] || { echo "$bad_ns" | head -3; fail "notify-send without -a (toast header says notify-send)"; }
+# qdbus6 is not in the image: a call to it silently does nothing (Settings' mouse page found no device, run 47485929313)
+bad_qd=$(grep -rnE 'qdbus6? org\.' $X/usr/libexec/mountain-* $X/usr/share/plasma/plasmoids/*/contents 2>/dev/null || true)
+[[ -z $bad_qd ]] || { echo "$bad_qd" | head -3; fail "qdbus6 is not installed: use dbus-send or busctl --user"; }
 # kwinrulesrc: [General] count and rules match the rule groups (rule of phase 33)
 python3 - <<'PY' || fail "kwinrulesrc: [General] count/rules do not match the rule groups"
 import configparser

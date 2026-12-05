@@ -28,6 +28,7 @@
   "_brave": "Brave's frame is dark; its first-run page is purple web artwork, not the theme",
   "task-view-open-window": {"must_not_read": ["No Windows"]},
   "settings-about": {"must_read": ["Mountain 7."], "must_not_read": ["Bazzite"]},
+  "settings-mouse": {"must_read": ["Pointer speed"], "must_not_read": ["No mouse or touchpad found"]},
   "settings-language": {"must_read": ["English (United States)"], "must_not_read": ["American"]},
   "settings-network|settings-network-page|settings-nav-focus|hw-wifi-settings-network-connected": {"must_read": ["used since start"], "must_not_read": ["since you t"]},
   "settings-home|settings-updates|shortcut-win-i": {"must_not_read": ["are manual"]},

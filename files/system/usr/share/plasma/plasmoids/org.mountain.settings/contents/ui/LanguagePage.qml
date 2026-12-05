@@ -68,7 +68,7 @@ ColumnLayout {
             GlassButton {
                 visible: lang.changed
                 text: i18n("Sign out now")
-                onClicked: app.run("qdbus6 org.kde.Shutdown /Shutdown org.kde.Shutdown.logout")
+                onClicked: app.run("dbus-send --session --type=method_call --dest=org.kde.Shutdown /Shutdown org.kde.Shutdown.logout")
             }
         }
     }

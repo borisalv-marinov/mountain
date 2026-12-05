@@ -14,8 +14,10 @@ ColumnLayout {
 
     // run `body` once per pointer device of this kind; q PROP [VALUE] reads/sets an org.kde.KWin.InputDevice property
     function each(touchpad, body) {
-        return "for d in $(qdbus6 org.kde.KWin /org/kde/KWin/InputDevice org.kde.KWin.InputDeviceManager.devicesSysNames); do "
-            + "p=/org/kde/KWin/InputDevice/$d; q() { qdbus6 org.kde.KWin $p org.kde.KWin.InputDevice.$1 $2; }; "
+        // busctl, not qdbus6 (not in the image: this page found no device, run 47485929313). get-property prints "TYPE VALUE"
+        return "for d in $(busctl --user get-property org.kde.KWin /org/kde/KWin/InputDevice org.kde.KWin.InputDeviceManager devicesSysNames | cut -d' ' -f3- | tr -d '\"'); do "
+            + "p=/org/kde/KWin/InputDevice/$d; q() { if [ $# -ge 3 ]; then busctl --user set-property org.kde.KWin $p org.kde.KWin.InputDevice $1 $3 $2; "
+            + "else busctl --user get-property org.kde.KWin $p org.kde.KWin.InputDevice $1 | cut -d' ' -f2- | tr -d '\"'; fi; }; "
             + "[ \"$(q pointer)\" = true ] && [ \"$(q touchpad)\" = " + touchpad + " ] || continue; " + body + "; done";
     }
     function read(touchpad, done) {
@@ -30,7 +32,7 @@ ColumnLayout {
     }
     // prop = KWin property, key = kcminputrc key; value is one of our own literals
     function set(touchpad, prop, key, value, type) {
-        app.sh(each(touchpad, "q " + prop + " " + value + "; kwriteconfig6 --file kcminputrc --group Libinput --group $(q vendor) --group $(q product) --group \"$(q name)\" --key "
+        app.sh(each(touchpad, "q " + prop + " " + value + " " + (type === "bool" ? "b" : "d") + "; kwriteconfig6 --file kcminputrc --group Libinput --group $(q vendor) --group $(q product) --group \"$(q name)\" --key "
             + key + " --type " + type + " " + value) + " # " + Date.now(), load);
     }
     Component.onCompleted: load()

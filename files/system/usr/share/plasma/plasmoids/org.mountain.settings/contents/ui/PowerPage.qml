@@ -32,7 +32,7 @@ ColumnLayout {
     function setSleep(g, s) {
         app.sh(rc + g + " --group SuspendAndShutdown --key AutoSuspendAction " + (s > 0 ? 1 : 0) + " && " + rc + g + " --group SuspendAndShutdown --key AutoSuspendIdleTimeoutSec " + s + "; " + reload(), load);
     }
-    function reload() { return "qdbus6 org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement org.kde.Solid.PowerManagement.reparseConfiguration # " + Date.now(); }
+    function reload() { return "dbus-send --session --type=method_call --dest=org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement org.kde.Solid.PowerManagement.reparseConfiguration # " + Date.now(); }
     Component.onCompleted: load()
 
     PageTitle { title: i18n("Power & battery") }

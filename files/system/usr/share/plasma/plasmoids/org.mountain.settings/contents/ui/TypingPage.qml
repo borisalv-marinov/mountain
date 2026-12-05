@@ -19,7 +19,7 @@ ColumnLayout {
             Layout.margins: 12
             GlassButton {
                 text: i18n("Switch layout now")
-                onClicked: app.run("qdbus6 org.kde.keyboard /Layouts org.kde.KeyboardLayouts.switchToNextLayout")
+                onClicked: app.run("dbus-send --session --type=method_call --dest=org.kde.keyboard /Layouts org.kde.KeyboardLayouts.switchToNextLayout")
             }
         }
     }
