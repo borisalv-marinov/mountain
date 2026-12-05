@@ -17,8 +17,9 @@ ColumnLayout {
 
     function label(code) {
         const l = Qt.locale(code);
-        const n = l.nativeLanguageName || code;
         const t = code.indexOf("_") > 0 && l.nativeTerritoryName ? " (" + l.nativeTerritoryName + ")" : "";
+        // with the country in brackets, the plain language name: "English (United States)" as Windows, not "American English (United States)"
+        const n = (t ? Qt.locale(code.split("_")[0]).nativeLanguageName : l.nativeLanguageName) || code;
         return n.charAt(0).toUpperCase() + n.slice(1) + t;
     }
     function setLanguage(code) { // code comes from the folder list below: letters, digits, _ @ - only
