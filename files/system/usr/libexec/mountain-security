@@ -83,6 +83,8 @@ status() {
   elif [[ ! -e /run/systemd/resolved.conf.d/99-mountain-network-dns.conf ]] && resolvectl status --no-pager 2>/dev/null | sed -n '/^Global/,/^$/p' | grep -qE '^ *(Current DNS Server|DNS Servers): .*9[.]9[.]9[.]9'; then echo web=on # not the Fallback line
   else echo web=network; fi
   [[ -s /var/lib/flatpak/extension/org.mozilla.firefox.systemconfig/$(uname -m)/stable/policies/policies.json ]] && echo web_firefox=on || echo web_firefox=off
+  # backup set up in Pika Backup (its list of backups names a repository): the Security page's backup card and summary
+  grep -qs '"repo"' "$HOME/.var/app/org.gnome.World.PikaBackup/config/pika-backup/backup.json" && echo backup=yes || echo backup=no
   v=$(mokutil --sb-state 2>/dev/null | head -1); case $v in *enabled*) echo sb=on ;; *disabled*) echo sb=off ;; *) echo sb=unsupported ;; esac
   [[ -e /sys/class/tpm/tpm0 ]] && echo tpm=yes || echo tpm=no
   echo "selinux=$(getenforce 2>/dev/null || echo unknown)"
