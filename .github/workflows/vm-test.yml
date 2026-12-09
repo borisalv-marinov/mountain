@@ -1480,10 +1480,10 @@ jobs:
           chk "guardian: a clean file is scanned (never left as could-not-scan)" 1 "$(TL 'printf clean > ~/Projects/gd-clean; /usr/libexec/mountain-guardian-ctl scan $HOME/Projects/gd-clean; rm -f ~/Projects/gd-clean') | paste -sd' ' -" '"verdict": "allow"'
           chk "guardian: the user's programs cannot read or write the quarantine" 1 "$LT sh -c 'ls /var/lib/mountain-guardian/quarantine; touch /var/lib/mountain-guardian/allowlist' 2>&1 | paste -sd' ' -" 'Permission denied.*Permission denied'
           chk "guardian: the item is listed for its owner" 1 "$LT /usr/libexec/mountain-guardian-ctl list" "$GDID"
-          chk "guardian: restoring needs the admin password (no agent here: refused)" 1 "$LT /usr/libexec/mountain-guardian-ctl restore $GDID" 'not authorized'
-          chk "guardian: allowing needs the admin password too" 1 "$LT /usr/libexec/mountain-guardian-ctl allow $GDID" 'not authorized'
+          chk "guardian: restoring needs the admin password (no agent here: refused)" 1 "$LT /usr/libexec/mountain-guardian-ctl restore $GDID 2>&1 | paste -sd' ' -" 'not authorized'
+          chk "guardian: allowing needs the admin password too" 1 "$LT /usr/libexec/mountain-guardian-ctl allow $GDID 2>&1 | paste -sd' ' -" 'not authorized'
           chk "guardian: a refused request left it quarantined" 1 "$LT /usr/libexec/mountain-guardian-ctl list" "$GDID"
-          chk "guardian: the scan helper has no network" 0 "systemd-run --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes -- curl -sS -m 5 https://example.com 2>&1 | head -2 | paste -sd' ' -" 'resolve|unreachable|connect'
+          chk "guardian: the scan helper has no network" 0 "systemd-run --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes -- curl -sS -m 5 https://example.com 2>&1 | head -2 | paste -sd' ' -" 'Could not resolve host|Network is unreachable|Failed to connect to example.com'
           chk "guardian: hardening scores of the root services" 2 "systemd-analyze security --no-pager 2>/dev/null | grep -E 'mountain-' | awk '{print \$1, \$(NF-2), \$(NF-1)}' | paste -sd';' -" 'mountain'
           R "$LT /usr/libexec/mountain-guardian-ctl delete $GDID" || true
           # a REAL polkit prompt in the graphical session: Plasma's agent asks for the admin password, we type it, the file comes back.

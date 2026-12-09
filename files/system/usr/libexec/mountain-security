@@ -46,8 +46,9 @@ zone_open() { # services and ports open in zone $1
 # per-user folder. Quarantine names shown in Settings are "<file name>~<id>" so the Security page needs no change.
 gd() { [[ ${MOUNTAIN_GUARDIAN:-1} != 0 && -S ${MOUNTAIN_GUARDIAN_SOCK:-/run/mountain-guardian/sock} ]]; }
 gctl() { "${MOUNTAIN_GUARDIAN_CTL:-/usr/libexec/mountain-guardian-ctl}" "$@"; }
-glist() { gctl list 2>/dev/null | python3 -c 'import json,sys
-for i in json.load(sys.stdin).get("items", []): print(i["path"].rsplit("/", 1)[-1].replace("\n", " ") + "~" + i["id"])'; }
+glist() { local j; j=$(gctl list 2>/dev/null) || return 1 # a dead daemon is an error, not an empty quarantine
+  python3 -c 'import json,sys
+for i in json.loads(sys.argv[1]).get("items", []): print(i["path"].rsplit("/", 1)[-1].replace("\n", " ") + "~" + i["id"])' "$j"; }
 gid() { [[ $1 =~ ~([0-9a-f]{64})$ ]] && echo "${BASH_REMATCH[1]}" || { echo "not in quarantine: $1" >&2; exit 2; }; }
 
 xdg() { local d; d=$(xdg-user-dir "$1" 2>/dev/null); [[ -n $d && $d != "$HOME" ]] && echo "$d" || echo "$HOME/$2"; } # localized folder, English fallback
@@ -143,7 +144,7 @@ scan() { # [--no-update] quick|full|DIR...
   # Active Protection runs this inside its own stricter sandbox (no user bus) and moves threats itself: report only
   local mvq=(--move="$quarantine"); [[ ${MOUNTAIN_SCAN_REPORT_ONLY:-} == 1 ]] && mvq=()
   local viag=0; gd && [[ -n ${mvq[*]} ]] && { viag=1; mvq=(); } # Guardian moves what ClamAV finds (root-owned quarantine)
-  [[ -z ${mvq[*]} ]] || ! systemd-run --user --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes true >/dev/null 2>&1 ||
+  [[ -z ${mvq[*]} && $viag == 0 ]] || ! systemd-run --user --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes true >/dev/null 2>&1 ||
     sb=(systemd-run --user --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes --)
   local h x ex=() # anchored to this home: ~/Downloads/Games-crack is still scanned
   h=$(re_esc "$HOME")
@@ -177,9 +178,9 @@ scan() { # [--no-update] quick|full|DIR...
   done < <([[ -n ${mvq[*]} ]] && sed -n 's/: [^:]* FOUND$//p' <<<"$out")
   if ((viag)); then # each file is checked alone again (forged-name guard), then handed to Guardian
     local sig
-    while IFS=$'\t' read -r f sig; do
+    while IFS=$'\t' read -r sig f; do # signature first: the path is the last field, so a tab inside a file name stays in it
       [[ -f $f ]] && refound "$f" && { gctl quarantine "$f" "ClamAV $sig" >/dev/null || echo "note=could not quarantine $f"; }
-    done < <(sed -n 's/^\(.*\): \([^:]*\) FOUND$/\1\t\2/p' <<<"$out" | grep -v 'Heuristics\.')
+    done < <(sed -n 's/^\(.*\): \([^:]*\) FOUND$/\2\t\1/p' <<<"$out" | grep -v '^Heuristics\.')
   fi
   find "$quarantine" -type f -exec chmod 0400 {} + 2>/dev/null # nothing in quarantine can run
   found=$(sed -n 's/^\(.*\): [^:]* FOUND$/\1/p' <<<"$out" | sort -u | grep -c . || true); ((found == 0 && rc == 1)) && rc=0
@@ -210,8 +211,8 @@ scan_notify() { # right-click > Scan with Mountain Security
 restore() { # NAME: back to Downloads, and tell Active Protection so it is not quarantined again
   if gd && [[ $1 == *~* ]]; then # Guardian asks for the admin password itself (polkit) and puts the file back where it was
     local r i; i=$(gid "$1") || exit 2
-    r=$(gctl restore "$i") || { echo "could not restore $1" >&2; exit 1; }
-    echo "$(date '+%F %H:%M') Allowed (restored from quarantine): ${1%%~*}" >> "$state/scan-history"
+    r=$(gctl restore "$i") || { echo "could not restore $1: $(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("error", ""))' "$r" 2>/dev/null)" >&2; exit 1; }
+    echo "$(date '+%F %H:%M') Allowed (restored from quarantine): $(tr -d '\n\t' <<<"${1%%~*}")" >> "$state/scan-history"
     python3 -c 'import json,sys; print("restored=" + json.loads(sys.argv[1])["restored"])' "$r"; return
   fi
   local d; qname "$1"; d=$(xdg DOWNLOAD Downloads); mkdir -p "$d"

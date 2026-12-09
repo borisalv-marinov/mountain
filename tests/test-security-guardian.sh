@@ -16,6 +16,7 @@ C
 cat > "$T/ctl" <<C
 #!/usr/bin/env bash
 echo "\$*" >> "$T/calls"
+if [[ -e "$T/fail" ]]; then echo '{"ok": false, "error": "not authorized"}'; exit 1; fi
 case \$1 in
   list) echo '{"ok": true, "items": [{"id": "$ID", "path": "/home/u/Downloads/bad.com", "uid": 1}]}' ;;
   restore) echo '{"ok": true, "restored": "/home/u/Downloads/bad.com"}' ;;
@@ -39,7 +40,16 @@ if [[ -S $T/sock ]]; then
   ok '[[ $(env "${E[@]}" bash "$L/mountain-security" quarantine-restore "bad.com~$ID") == restored=* ]] && grep -q "^restore $ID$" "$T/calls"' "restore asks Guardian by id"
   env "${E[@]}" bash "$L/mountain-security" quarantine-delete "bad.com~$ID"
   ok 'grep -q "^delete $ID$" "$T/calls"' "delete asks Guardian by id"
-  ok '! env "${E[@]}" bash "$L/mountain-security" quarantine-restore "bad.com~zz" 2>/dev/null' "a bad id is refused"
+  env "${E[@]}" bash "$L/mountain-security" quarantine-restore "bad.com~zz" >/dev/null 2>"$T/err"; rc=$?
+  ok '[[ $rc == 2 ]] && grep -q "not in quarantine" "$T/err"' "a bad id is refused before Guardian is asked (exit 2)"
+  touch "$T/fail"
+  ok '! env "${E[@]}" bash "$L/mountain-security" quarantine-list >/dev/null 2>&1' "a dead or refusing Guardian is an error, not an empty quarantine"
+  env "${E[@]}" bash "$L/mountain-security" quarantine-restore "bad.com~$ID" >/dev/null 2>"$T/err"; rc=$?
+  ok '[[ $rc == 1 ]] && grep -q "not authorized" "$T/err"' "a refused restore says why"
+  rm -f "$T/fail"
+  echo EVIL > "$T/home/scan/tab	name.com"
+  : > "$T/calls"; env "${E[@]}" bash "$L/mountain-security" scan --no-update "$T/home/scan" >/dev/null 2>&1
+  ok 'grep -qF "tab	name.com" "$T/calls"' "a file name with a tab is still handed to Guardian"
   : > "$T/calls"; env "${E[@]}" MOUNTAIN_GUARDIAN=0 bash "$L/mountain-security" scan --no-update "$T/home/scan" >/dev/null 2>&1
   ok '[[ ! -e $T/home/scan/bad.com && -e $T/data/mountain/quarantine/bad.com && ! -s $T/calls ]]' "rollback: MOUNTAIN_GUARDIAN=0 uses the old quarantine and never calls Guardian"
 else

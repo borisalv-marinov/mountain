@@ -151,7 +151,7 @@ class Handle(unittest.TestCase):
             write_as=lambda uid, gid, p, d: self.written.append((uid, p, d)) or p not in self.files,
             remove_as=lambda uid, gid, p: self.removed.append(p) or self.files.pop(p, None) or True,
             scan=lambda data: self.hits.get(data),
-            authorize=lambda pid, uid: self.auth,
+            authorize=lambda pid, uid, start=None: self.auth,
             homes=lambda: ["/home/a"])
 
     def tearDown(self):
@@ -192,6 +192,54 @@ class Handle(unittest.TestCase):
         self.assertTrue(self.call({"op": "is_allowed", "sha256": h})["allowed"])
         self.assertFalse(self.call({"op": "is_allowed", "sha256": 5})["allowed"])
         self.assertFalse(self.call({"op": "allow_path", "path": "rel"})["ok"])
+
+    def test_same_bytes_from_another_account_cannot_take_over_a_record(self):
+        self.files["/home/b/copy"] = b"BAD"
+        self.assertTrue(self.call({"op": "quarantine", "path": "/home/a/bad", "reason": "x"}, uid=1000)["ok"])
+        self.assertTrue(self.call({"op": "quarantine", "path": "/home/b/copy", "reason": "y"}, uid=1001)["ok"])
+        self.assertEqual(len(self.store.list(1000)), 1)   # a's item is still a's
+        self.assertEqual(len(self.store.list(1001)), 0)
+        self.assertFalse(self.call({"op": "delete", "id": sha256(b"BAD")}, uid=1001)["ok"])
+
+    def test_failed_restore_does_not_leave_the_content_allowed(self):
+        self.call({"op": "scan", "path": "/home/a/bad"})
+        self.files["/home/a/bad"] = b"taken"
+        for n in (".restored", ".restored.1"):
+            self.files["/home/a/bad" + n] = b"taken"
+        orig = self.env["write_as"]
+        self.env["write_as"] = lambda uid, gid, p, d: False   # nothing can be written
+        r = self.call({"op": "restore", "id": sha256(b"BAD")})
+        self.env["write_as"] = orig
+        self.assertFalse(r["ok"])
+        self.assertFalse(self.store.allowed(sha256(b"BAD")))
+        self.assertEqual(len(self.store.list(1000)), 1)    # still quarantined
+
+    def test_restore_tries_counter_suffixes(self):
+        self.call({"op": "scan", "path": "/home/a/bad"})
+        self.files["/home/a/bad"] = b"x"
+        self.files["/home/a/bad.restored"] = b"x"
+        r = self.call({"op": "restore", "id": sha256(b"BAD")})
+        self.assertEqual(r["restored"], "/home/a/bad.restored.1")
+
+    def test_quota_refuses_when_full(self):
+        server.QUOTA, old = 2, server.QUOTA
+        try:
+            r = self.call({"op": "quarantine", "path": "/home/a/bad", "reason": "x"})
+        finally:
+            server.QUOTA = old
+        self.assertFalse(r["ok"])
+
+    def test_damaged_store_files_are_skipped_not_fatal(self):
+        self.call({"op": "scan", "path": "/home/a/bad"})
+        with open(os.path.join(self.store.qdir, "f" * 64 + ".json"), "w") as f:
+            f.write("{broken")
+        self.assertEqual(len(self.store.list(1000)), 1)
+        d = sha256(b"BAD")
+        dp = os.path.join(self.store.qdir, d + ".data")
+        os.chmod(dp, 0o600)
+        with open(dp, "wb") as f:
+            f.write(b"truncated")
+        self.assertIsNone(self.store.get(d, 1000))   # a damaged file is never restored
 
     def test_bad_requests(self):
         for req in ({"op": "scan"}, {"op": "scan", "path": "rel"}, {"op": "scan", "path": "/nope"}, {"op": "x"}, {}):

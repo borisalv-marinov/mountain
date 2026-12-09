@@ -189,9 +189,9 @@ infound() { local x; for x in "${found[@]}"; do [[ $x == "$1" ]] && return 0; do
 sbscan() { systemd-run --user --wait --pipe --quiet --collect -p Nice=19 -p IOSchedulingClass=idle -p CPUQuota=50% "${props[@]}" /usr/libexec/mountain-security scan --no-update "$@"; }
 
 qmove() { # FILE: into quarantine under a plain name (no tab, newline or bad UTF-8: the quarantine list is one name per line), never run
-  if gd; then # root-owned quarantine; Guardian reads and removes the file as this user
-    gctl quarantine "$1" "Active Protection" >/dev/null && echo "$(date '+%F %H:%M') Threat quarantined: ${1##*/}" >> "$state/scan-history"; return
-  fi
+  if gd && gctl quarantine "$1" "Active Protection" >/dev/null; then # root-owned quarantine; Guardian reads and removes the file as this user
+    echo "$(date '+%F %H:%M') Threat quarantined: ${1##*/}" >> "$state/scan-history"; return
+  fi # Guardian down, full, or the file over its 100 MB limit: the per-user quarantine below still blocks the threat
   local q=$state/quarantine b
   mkdir -p "$q" && chmod 700 "$q" || return 1
   b=$(basename -- "$1"); b=$(iconv -f UTF-8 -t UTF-8 -c <<<"${b//[$'\n\t']/_}"); [[ -n $b ]] || b="file"

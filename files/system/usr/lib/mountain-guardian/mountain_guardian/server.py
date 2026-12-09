@@ -10,6 +10,7 @@ import socketserver
 import struct
 import subprocess
 import sys
+import threading
 
 from . import identity, policy
 from .store import Store, sha256
@@ -104,11 +105,21 @@ def scan(data):
     return None
 
 
-def authorize(pid, uid):
-    """polkit decides (may show a password prompt in the caller's session). start-time pins the process against pid reuse."""
+def proc_start(pid):
+    """process start time (clock ticks since boot) from /proc: read when the connection is accepted, pins the caller against pid reuse"""
     try:
         with open("/proc/%d/stat" % pid) as f:
-            start = f.read().rsplit(")", 1)[1].split()[19]
+            return f.read().rsplit(")", 1)[1].split()[19]
+    except Exception:
+        return None
+
+
+def authorize(pid, uid, start=None):
+    """polkit decides (may show a password prompt in the caller's session)."""
+    try:
+        start = start or proc_start(pid)
+        if start is None:
+            return False
         return subprocess.run(["pkcheck", "--action-id", ACTION, "--process", "%d,%s,%d" % (pid, start, uid),
                                "--allow-user-interaction"], capture_output=True, timeout=300).returncode == 0
     except Exception:
@@ -123,9 +134,21 @@ def homes():
 DEFAULT_ENV = dict(read_as=read_as, write_as=write_as, remove_as=remove_as, scan=scan, authorize=authorize, homes=homes)
 
 
+_HEAVY = threading.BoundedSemaphore(2)  # at most two scans/reads of big files at once: memory stays bounded
+QUOTA = 2 * 1024 ** 3  # all quarantined bytes together
+
+
 def handle(req, creds, store, env=DEFAULT_ENV):
-    """req: dict from the caller. creds: (pid, uid, gid) from the kernel. Returns a dict."""
-    pid, uid, gid = creds
+    """req: dict from the caller. creds: (pid, uid, gid[, start]) from the kernel. Returns a dict."""
+    if req.get("op") in ("scan", "quarantine", "allow_path"):
+        with _HEAVY:
+            return _handle(req, creds, store, env)
+    return _handle(req, creds, store, env)
+
+
+def _handle(req, creds, store, env):
+    pid, uid, gid = creds[:3]
+    start = creds[3] if len(creds) > 3 else None
     op = req.get("op")
     mine = None if uid == 0 else uid  # root sees everything
     if op == "status":
@@ -144,7 +167,7 @@ def handle(req, creds, store, env=DEFAULT_ENV):
         hits = env["scan"](data)
         verdict, reason = policy.decide("file_new", ident, hits, store.allowed(digest))
         if verdict == "quarantine":
-            if len(store.list(mine)) >= 500:  # one account cannot fill the disk through the quarantine
+            if len(store.list(mine)) >= 500 or store.total_bytes() + len(data) > QUOTA:  # nobody can fill the disk through the quarantine
                 return {"ok": False, "error": "quarantine is full: delete items first"}
             store.quarantine(data, uid, path, reason)
             if not env["remove_as"](uid, gid, path):  # kept in quarantine either way; say so
@@ -162,7 +185,7 @@ def handle(req, creds, store, env=DEFAULT_ENV):
         data = env["read_as"](uid, gid, path)
         if data is None:
             return {"ok": False, "error": "cannot read (missing, not yours, not a regular file, or too large)"}
-        if len(store.list(mine)) >= 500:
+        if len(store.list(mine)) >= 500 or store.total_bytes() + len(data) > QUOTA:
             return {"ok": False, "error": "quarantine is full: delete items first"}
         name = str(req.get("reason") or "scanner")[:200]
         store.quarantine(data, uid, path, "scanner: " + name)
@@ -178,7 +201,7 @@ def handle(req, creds, store, env=DEFAULT_ENV):
         data = env["read_as"](uid, gid, path)
         if data is None:
             return {"ok": False, "error": "cannot read (missing, not yours, not a regular file, or too large)"}
-        if not env["authorize"](pid, uid):
+        if not env["authorize"](pid, uid, start):
             return {"ok": False, "error": "not authorized"}
         store.allow(sha256(data))
         return {"ok": True, "id": sha256(data)}
@@ -188,7 +211,7 @@ def handle(req, creds, store, env=DEFAULT_ENV):
         item = store.get(str(req.get("id")), mine)
         if item is None:
             return {"ok": False, "error": "no such item"}
-        if not env["authorize"](pid, uid):
+        if not env["authorize"](pid, uid, start):
             return {"ok": False, "error": "not authorized"}
         data, meta = item
         digest = str(req["id"])
@@ -197,32 +220,52 @@ def handle(req, creds, store, env=DEFAULT_ENV):
         store.allow(digest)  # content the user trusted is not quarantined again
         if op == "restore":
             target = meta["path"]
-            if not env["write_as"](uid, gid, target, data):
-                target += ".restored"  # the original name is taken
-                if not env["write_as"](uid, gid, target, data):
-                    return {"ok": False, "error": "could not write the file back"}
+            for n in range(0, 20):  # the original name may be taken: name.restored, name.restored.1, ...
+                if env["write_as"](uid, gid, target, data):
+                    break
+                target = meta["path"] + ".restored" + (".%d" % n if n else "")
+            else:
+                store.disallow(digest)  # nothing came back, so the content is not trusted either
+                return {"ok": False, "error": "could not write the file back"}
             store.delete(digest, None)
             return {"ok": True, "restored": target}
         return {"ok": True}
     return {"ok": False, "error": "unknown op"}
 
 
+_CONN = threading.BoundedSemaphore(64)  # connections served at once
+
+
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self):
+        if not _CONN.acquire(blocking=False):  # too busy: refuse at once, never queue threads
+            return
         try:
-            creds = struct.unpack("3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
-            self.request.settimeout(5)
-            line = self.rfile.readline(MAX_REQ + 1)
-            self.request.settimeout(None)
-            if len(line) > MAX_REQ:
-                raise ValueError("request too large")
-            req = json.loads(line)
-            if not isinstance(req, dict):
-                raise ValueError("object needed")
-            res = handle(req, creds, self.server.store)
-        except Exception as e:
-            res = {"ok": False, "error": "bad request: %s" % type(e).__name__}
-        self.wfile.write((json.dumps(res) + "\n").encode())
+            try:
+                creds = struct.unpack("3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+                creds = creds + (proc_start(creds[0]),)  # at accept time, before the client can exit and its pid be reused
+                # an absolute deadline: a client sending one byte every 4 s cannot hold the thread (socket shut down after 10 s)
+                timer = threading.Timer(10, lambda: self.request.shutdown(socket.SHUT_RDWR))
+                timer.daemon = True
+                timer.start()
+                try:
+                    line = self.rfile.readline(MAX_REQ + 1)
+                finally:
+                    timer.cancel()
+                if len(line) > MAX_REQ:
+                    raise ValueError("request too large")
+                req = json.loads(line)
+                if not isinstance(req, dict):
+                    raise ValueError("object needed")
+                res = handle(req, creds, self.server.store)
+            except Exception as e:
+                res = {"ok": False, "error": "bad request: %s" % type(e).__name__}
+            try:
+                self.wfile.write((json.dumps(res) + "\n").encode())
+            except OSError:
+                pass
+        finally:
+            _CONN.release()
 
 
 def serve(sock=SOCK, state=STATE):

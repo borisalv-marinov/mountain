@@ -28,7 +28,8 @@ if __name__ == "__main__":
         req["path"], req["reason"] = a[1], a[2]
     try:
         res = ask(req)
-    except OSError as e:
-        res = {"ok": False, "error": "Guardian is not running (%s)" % e.strerror}
+    except (OSError, ValueError) as e:  # no daemon, a timeout, or a reply that is not JSON
+        res = {"ok": False, "error": "Guardian is not running or did not answer (%s)" % (getattr(e, "strerror", None) or type(e).__name__)}
     print(json.dumps(res))
-    sys.exit(0 if res.get("ok") else 1)
+    # a file that was stored but could not be removed is a failure for the caller (the threat is still on disk)
+    sys.exit(0 if res.get("ok") and res.get("removed", True) else 1)
