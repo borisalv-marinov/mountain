@@ -27,5 +27,6 @@ print("ok: DESIGN.md tokens are consistent")
 EOF
 allowed=" $("$py" -I -c 'import json,re;t=json.loads(re.search(r"```json\n(.*?)\n```",open("docs/DESIGN.md",encoding="utf-8").read(),re.S).group(1));print(" ".join(str(v) for v in t["radius"].values()))') "
 n=0
-while read -r r; do [[ $allowed == *" $r "* ]] || n=$((n + 1)); done < <(grep -rhoE '\bradius: *[0-9]+\b' files/system/usr/share/plasma --include='*.qml' 2>/dev/null | grep -oE '[0-9]+')
+allowed="$allowed 5 1.5 " # indicator dots and bars are half their size (radius 5 on 10 px, 1.5 on 3 px): not tokens
+while read -r r; do [[ $allowed == *" $r "* ]] || n=$((n + 1)); done < <(grep -rhoE '\bradius: *[0-9]+\b' files/system/usr/share/plasma --include='*.qml' 2>/dev/null | grep -oE '[0-9.]+')
 echo "INFO: $n QML radius values outside the token set (not a failure yet; migrate when a component is touched)"
