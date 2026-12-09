@@ -49,6 +49,9 @@ def remove_as(uid, gid, path):
                           capture_output=True, timeout=30, env={}).returncode == 0
 
 
+LAST_SCAN_ERROR = ""
+
+
 def scan(data):
     """list of rule names, [] = clean, None = could not scan (never 'clean')."""
     props = ["PrivateNetwork=yes", "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
@@ -60,12 +63,21 @@ def scan(data):
     cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect"]
     for p in props:
         cmd += ["-p", p]
+    global LAST_SCAN_ERROR
+    LAST_SCAN_ERROR = ""
     try:
         r = subprocess.run(cmd + ["--", "/usr/bin/python3", "-I", "-c", code], input=data, capture_output=True, timeout=120)
-        res = json.loads(r.stdout.decode().strip().splitlines()[-1])
-        return res["hits"] if r.returncode == 0 and "hits" in res else None
-    except Exception:
-        return None
+        try:
+            res = json.loads(r.stdout.decode().strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            res = {}
+        if r.returncode == 0 and "hits" in res:
+            return res["hits"]
+        LAST_SCAN_ERROR = ("rc=%d %s %s" % (r.returncode, res.get("error", ""), r.stderr.decode(errors="replace").strip()[-300:])).strip()
+    except Exception as e:
+        LAST_SCAN_ERROR = "%s: %s" % (type(e).__name__, e)
+    print("scan failed:", LAST_SCAN_ERROR, file=sys.stderr, flush=True)  # the journal shows why (the verdict is a warning, never clean)
+    return None
 
 
 def authorize(pid, uid):
@@ -113,7 +125,37 @@ def handle(req, creds, store, env=DEFAULT_ENV):
             store.quarantine(data, uid, path, reason)
             if not env["remove_as"](uid, gid, path):  # kept in quarantine either way; say so
                 reason += " (stored, but the original could not be removed)"
-        return {"ok": True, "verdict": verdict, "reason": reason, "identity": ident, "id": digest}
+        res = {"ok": True, "verdict": verdict, "reason": reason, "identity": ident, "id": digest}
+        if hits is None and LAST_SCAN_ERROR:
+            res["detail"] = LAST_SCAN_ERROR
+        return res
+    if op == "quarantine":  # a scanner (ClamAV in mountain-security) found it: the caller's own file goes into root-owned quarantine
+        path = req.get("path")
+        if not isinstance(path, str) or not posixpath.isabs(path):
+            return {"ok": False, "error": "absolute path needed"}
+        data = env["read_as"](uid, gid, path)
+        if data is None:
+            return {"ok": False, "error": "cannot read (missing, not yours, not a regular file, or too large)"}
+        if len(store.list(mine)) >= 500:
+            return {"ok": False, "error": "quarantine is full: delete items first"}
+        name = str(req.get("reason") or "scanner")[:200]
+        store.quarantine(data, uid, path, "scanner: " + name)
+        removed = env["remove_as"](uid, gid, path)
+        return {"ok": True, "id": sha256(data), "removed": bool(removed)}
+    if op == "is_allowed":  # a hash the owner allowed (Active Protection asks before it reports a file)
+        h = req.get("sha256")
+        return {"ok": True, "allowed": isinstance(h, str) and bool(store.allowed(h))}
+    if op == "allow_path":  # "keep this file": the caller's own file, admin approval, then its content is trusted
+        path = req.get("path")
+        if not isinstance(path, str) or not posixpath.isabs(path):
+            return {"ok": False, "error": "absolute path needed"}
+        data = env["read_as"](uid, gid, path)
+        if data is None:
+            return {"ok": False, "error": "cannot read (missing, not yours, not a regular file, or too large)"}
+        if not env["authorize"](pid, uid):
+            return {"ok": False, "error": "not authorized"}
+        store.allow(sha256(data))
+        return {"ok": True, "id": sha256(data)}
     if op == "delete":
         return {"ok": store.delete(str(req.get("id")), mine)}
     if op in ("allow", "restore"):

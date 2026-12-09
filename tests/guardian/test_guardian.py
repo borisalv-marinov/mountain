@@ -173,6 +173,26 @@ class Handle(unittest.TestCase):
         self.assertEqual(r["verdict"], "warn")
         self.assertEqual(self.removed, [])           # a warning never deletes anything
 
+    def test_scanner_reported_file_is_quarantined(self):
+        r = self.call({"op": "quarantine", "path": "/home/a/ok", "reason": "Eicar-Test-Signature"})
+        self.assertEqual((r["ok"], r["removed"]), (True, True))
+        item = self.store.list(1000)[0]
+        self.assertIn("Eicar", item["reason"])
+        self.assertFalse(self.call({"op": "quarantine", "path": "rel"})["ok"])
+        self.assertFalse(self.call({"op": "quarantine", "path": "/home/a/gone"})["ok"])
+
+    def test_allow_path_needs_polkit_and_is_then_remembered(self):
+        h = sha256(b"OK")
+        self.assertFalse(self.call({"op": "is_allowed", "sha256": h})["allowed"])
+        self.auth = False
+        self.assertFalse(self.call({"op": "allow_path", "path": "/home/a/ok"})["ok"])
+        self.assertFalse(self.call({"op": "is_allowed", "sha256": h})["allowed"])
+        self.auth = True
+        self.assertTrue(self.call({"op": "allow_path", "path": "/home/a/ok"})["ok"])
+        self.assertTrue(self.call({"op": "is_allowed", "sha256": h})["allowed"])
+        self.assertFalse(self.call({"op": "is_allowed", "sha256": 5})["allowed"])
+        self.assertFalse(self.call({"op": "allow_path", "path": "rel"})["ok"])
+
     def test_bad_requests(self):
         for req in ({"op": "scan"}, {"op": "scan", "path": "rel"}, {"op": "scan", "path": "/nope"}, {"op": "x"}, {}):
             self.assertFalse(self.call(req)["ok"], req)

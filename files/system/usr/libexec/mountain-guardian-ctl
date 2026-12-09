@@ -1,12 +1,12 @@
 #!/usr/bin/python3 -I
 # Ask the Guardian daemon. One JSON line out, exit 0 when ok.
-#   mountain-guardian-ctl status | list | scan PATH | allow ID | restore ID | delete ID
+#   mountain-guardian-ctl status | list | scan PATH | quarantine PATH REASON | allowed SHA256 | allow-path PATH | allow ID | restore ID | delete ID
 import json
 import socket
 import sys
 
-OPS = {"status": 0, "list": 0, "scan": 1, "allow": 1, "restore": 1, "delete": 1}
-KEY = {"scan": "path", "allow": "id", "restore": "id", "delete": "id"}
+OPS = {"status": 0, "list": 0, "quarantine": 2, "allowed": 1, "allow-path": 1, "scan": 1, "allow": 1, "restore": 1, "delete": 1}
+KEY = {"allowed": "sha256", "allow-path": "path", "quarantine": "path", "scan": "path", "allow": "id", "restore": "id", "delete": "id"}
 
 
 def ask(req, sock="/run/mountain-guardian/sock"):
@@ -20,10 +20,12 @@ def ask(req, sock="/run/mountain-guardian/sock"):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if not a or a[0] not in OPS or len(a) - 1 != OPS[a[0]]:
-        sys.exit("usage: mountain-guardian-ctl status|list|scan PATH|allow ID|restore ID|delete ID")
-    req = {"op": a[0]}
+        sys.exit("usage: mountain-guardian-ctl status|list|scan PATH|quarantine PATH REASON|allowed SHA256|allow-path PATH|allow ID|restore ID|delete ID")
+    req = {"op": a[0].replace("-", "_") if a[0] == "allow-path" else ("is_allowed" if a[0] == "allowed" else a[0])}
     if OPS[a[0]]:
         req[KEY[a[0]]] = a[1]
+    if a[0] == "quarantine":
+        req["path"], req["reason"] = a[1], a[2]
     try:
         res = ask(req)
     except OSError as e:

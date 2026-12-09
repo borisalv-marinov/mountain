@@ -1474,6 +1474,8 @@ jobs:
           chk "guardian: service running" 1 "systemctl is-active mountain-guardian" '^active$'
           chk "guardian: answers over its socket" 1 "$LT /usr/libexec/mountain-guardian-ctl status" '"ok": true'
           chk "guardian: scan quarantines the self-test file and removes it" 1 "{ $(TL 'printf MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e > ~/Projects/gd-test; /usr/libexec/mountain-guardian-ctl scan $HOME/Projects/gd-test; ls ~/Projects/gd-test 2>&1'); } 2>&1 | paste -sd' ' -" '"verdict": "quarantine".*No such file'
+          # full evidence for the artifact (the report cell shows 80 characters only)
+          R "$(TL 'printf MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e > ~/Projects/gd-diag; /usr/libexec/mountain-guardian-ctl scan $HOME/Projects/gd-diag; rm -f ~/Projects/gd-diag'); echo ---; journalctl -u mountain-guardian -n 40 --no-pager -o cat; echo ---; systemctl show mountain-guardian -p CapabilityBoundingSet -p ProtectSystem; ls -l /usr/lib/mountain-guardian/site | head -5; ausearch -m avc -ts recent 2>/dev/null | tail -5" > guardian-diag.txt 2>&1
           chk "guardian: the user's programs cannot read or write the quarantine" 1 "$LT sh -c 'ls /var/lib/mountain-guardian/quarantine; touch /var/lib/mountain-guardian/allowlist' 2>&1 | paste -sd' ' -" 'Permission denied.*Permission denied'
           chk "guardian: the item is listed for its owner" 1 "$LT /usr/libexec/mountain-guardian-ctl list" "$GDID"
           chk "guardian: restoring needs the admin password (no agent here: refused)" 1 "$LT /usr/libexec/mountain-guardian-ctl restore $GDID" 'not authorized'

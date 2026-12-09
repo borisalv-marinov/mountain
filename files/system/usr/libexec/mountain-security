@@ -42,6 +42,14 @@ zone_open() { # services and ports open in zone $1
   fi
 }
 
+# Guardian (one protection system) keeps the quarantine in a root-owned store; MOUNTAIN_GUARDIAN=0 is the rollback to the old
+# per-user folder. Quarantine names shown in Settings are "<file name>~<id>" so the Security page needs no change.
+gd() { [[ ${MOUNTAIN_GUARDIAN:-1} != 0 && -S ${MOUNTAIN_GUARDIAN_SOCK:-/run/mountain-guardian/sock} ]]; }
+gctl() { "${MOUNTAIN_GUARDIAN_CTL:-/usr/libexec/mountain-guardian-ctl}" "$@"; }
+glist() { gctl list 2>/dev/null | python3 -c 'import json,sys
+for i in json.load(sys.stdin).get("items", []): print(i["path"].rsplit("/", 1)[-1].replace("\n", " ") + "~" + i["id"])'; }
+gid() { [[ $1 =~ ~([0-9a-f]{64})$ ]] && echo "${BASH_REMATCH[1]}" || { echo "not in quarantine: $1" >&2; exit 2; }; }
+
 xdg() { local d; d=$(xdg-user-dir "$1" 2>/dev/null); [[ -n $d && $d != "$HOME" ]] && echo "$d" || echo "$HOME/$2"; } # localized folder, English fallback
 re_esc() { printf '%s' "$1" | sed 's#[][\.*^$+?(){}|/]#\\&#g'; }
 
@@ -49,7 +57,7 @@ status_av() { # only the antivirus lines (cheap: no firewall, rpm-ostree, nmcli)
   local v
   [[ -r $state/last-scan ]] && cat "$state/last-scan" || echo "av_last=never"
   v=$(newest_def); echo "av_defs=${v:-none}"
-  echo "av_quarantine=$(find "$quarantine" -type f 2>/dev/null | wc -l)"
+  if gd; then echo "av_quarantine=$(glist | wc -l)"; else echo "av_quarantine=$(find "$quarantine" -type f 2>/dev/null | wc -l)"; fi
   # new downloads are checked by Active Protection (it watches the real, translated Downloads folder)
   [[ $(systemctl --user is-active mountain-protect.service 2>/dev/null) == active ]] && echo dl_watch=on || echo dl_watch=off
 }
@@ -77,7 +85,7 @@ status() {
   echo "autolock_min=$(kreadconfig6 --file kscreenlockerrc --group Daemon --key Timeout --default 5 2>/dev/null)"
   status_av | grep '^dl_watch='
   tail -8 "$state/scan-history" 2>/dev/null | sed 's/^/av_history=/'
-  find "$quarantine" -maxdepth 1 -type f -printf 'av_q=%f\n' 2>/dev/null | head -20
+  if gd; then glist | head -20 | sed 's/^/av_q=/'; else find "$quarantine" -maxdepth 1 -type f -printf 'av_q=%f\n' 2>/dev/null | head -20; fi
   v=0; for a in com.discordapp.Discord dev.vencord.Vesktop com.microsoft.Edge com.brave.Browser org.mozilla.firefox org.onlyoffice.desktopeditors; do
     grep -qs '!home' "/var/lib/flatpak/overrides/$a" && v=$((v+1))
   done; echo "flatpak_tight=$v/6"
@@ -134,6 +142,7 @@ scan() { # [--no-update] quick|full|DIR...
   # no network and no new privileges for the parser; used only when the user manager can set that up (probe), else plain
   # Active Protection runs this inside its own stricter sandbox (no user bus) and moves threats itself: report only
   local mvq=(--move="$quarantine"); [[ ${MOUNTAIN_SCAN_REPORT_ONLY:-} == 1 ]] && mvq=()
+  local viag=0; gd && [[ -n ${mvq[*]} ]] && { viag=1; mvq=(); } # Guardian moves what ClamAV finds (root-owned quarantine)
   [[ -z ${mvq[*]} ]] || ! systemd-run --user --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes true >/dev/null 2>&1 ||
     sb=(systemd-run --user --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes --)
   local h x ex=() # anchored to this home: ~/Downloads/Games-crack is still scanned
@@ -166,13 +175,19 @@ scan() { # [--no-update] quick|full|DIR...
     fi
     rmdir "${f%/*}"/.clamav-unlink-* 2>/dev/null
   done < <([[ -n ${mvq[*]} ]] && sed -n 's/: [^:]* FOUND$//p' <<<"$out")
+  if ((viag)); then # each file is checked alone again (forged-name guard), then handed to Guardian
+    local sig
+    while IFS=$'\t' read -r f sig; do
+      [[ -f $f ]] && refound "$f" && { gctl quarantine "$f" "ClamAV $sig" >/dev/null || echo "note=could not quarantine $f"; }
+    done < <(sed -n 's/^\(.*\): \([^:]*\) FOUND$/\1\t\2/p' <<<"$out" | grep -v 'Heuristics\.')
+  fi
   find "$quarantine" -type f -exec chmod 0400 {} + 2>/dev/null # nothing in quarantine can run
   found=$(sed -n 's/^\(.*\): [^:]* FOUND$/\1/p' <<<"$out" | sort -u | grep -c . || true); ((found == 0 && rc == 1)) && rc=0
   case $rc in 0) r=clean ;; 1) r=found ;; *) r=error ;; esac
   [[ ${found:-0} -gt 0 ]] && r=found # a failed move is an error too, but the threat was found
   printf 'av_last=%s\nav_result=%s\nav_found=%s\n' "$now" "$r" "${found:-0}" > "$state/last-scan"
   echo "$now $kind scan: $r${found:+, $found found}" >> "$state/scan-history"
-  if [[ -n ${mvq[*]} ]]; then # Protection history: each threat by name
+  if [[ -n ${mvq[*]} || $viag == 1 ]]; then # Protection history: each threat by name
     sed -n 's/^\(.*\): \([^:]*\) FOUND$/\1\t\2/p' <<<"$out" | head -20 |
       while IFS=$'\t' read -r f t; do echo "$now Threat quarantined: ${f##*/} ($t)"; done >> "$state/scan-history"
   fi
@@ -193,6 +208,11 @@ scan_notify() { # right-click > Scan with Mountain Security
 }
 
 restore() { # NAME: back to Downloads, and tell Active Protection so it is not quarantined again
+  if gd && [[ $1 == *~* ]]; then # Guardian asks for the admin password itself (polkit) and puts the file back where it was
+    local r; r=$(gctl restore "$(gid "$1")") || { echo "could not restore $1" >&2; exit 1; }
+    echo "$(date '+%F %H:%M') Allowed (restored from quarantine): ${1%%~*}" >> "$state/scan-history"
+    python3 -c 'import json,sys; print("restored=" + json.loads(sys.argv[1])["restored"])' "$r"; return
+  fi
   local d; qname "$1"; d=$(xdg DOWNLOAD Downloads); mkdir -p "$d"
   [[ -e $d/$1 ]] && { echo "already exists in $d: $1" >&2; exit 1; }
   chmod 0600 "$quarantine/$1"
@@ -261,9 +281,9 @@ case ${1:-} in
   scan) shift; scan "$@" ;;
   update) systemctl start mountain-virus-definitions.service && newest_def ;; # Update definitions: the manual download
   scan-notify) shift; scan_notify "$@" ;;
-  quarantine-list) ls -1 "$quarantine" 2>/dev/null ;;
+  quarantine-list) if gd; then glist; else ls -1 "$quarantine" 2>/dev/null; fi ;;
   quarantine-restore) restore "${2:-}" ;;
-  quarantine-delete) qname "${2:-}"; rm -f "$quarantine/$2" ;;
+  quarantine-delete) if gd && [[ ${2:-} == *~* ]]; then gctl delete "$(gid "$2")" >/dev/null; else qname "${2:-}"; rm -f "$quarantine/$2"; fi ;;
   allow) allow "${2:-}" "${3:-}" "${4:-}" ;;
   profile) profile "${2:-}" ;;
   usb) [[ ${2:-} =~ ^(on|off)$ ]] || exit 2; pkexec /usr/libexec/mountain-usbguard "$2" ;;
