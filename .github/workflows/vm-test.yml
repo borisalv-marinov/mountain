@@ -1497,6 +1497,10 @@ jobs:
           chk "guardian: a polkit prompt is on screen (agent process asked)" 2 "pgrep -af 'polkit-kde-authentication-agent|polkit-kde-authentication-agent-1' | head -1" '.'
           QM type $LPW; QM key ret; sleep 10; shot guardian-polkit-after
           chk "guardian: after the password the file is restored" 1 "cat /tmp/gd-restore.out; ls ~looktest/Projects/gd-restore 2>&1" '"restored".*gd-restore'
+          # docs/UI-PLAN.md step 1: the solid fallback (transparency effects off) must stay legible; back on afterwards
+          chk "ui: transparency switch turns glass off" 1 "$LT /usr/libexec/mountain-personalize glass off" 'glass=off'
+          sleep 5; shot taskbar-transparency-off
+          chk "ui: transparency switch turns glass back on" 1 "$LT /usr/libexec/mountain-personalize glass on" 'glass=on'
           R "rm -f ~looktest/Projects/gd-restore ~looktest/Projects/gd-restore.restored; /usr/libexec/mountain-guardian-ctl delete $GRID" || true
           # Phase 5 (docs/HARDWARE.md): what video decode the image really has (INFO: no GPU in this VM)
           chk "hardware: AV1 software decoder (libdav1d) in ffmpeg" 2 "ffmpeg -hide_banner -decoders 2>&1 | grep -c libdav1d; ffmpeg -version 2>&1 | head -1" '.'
