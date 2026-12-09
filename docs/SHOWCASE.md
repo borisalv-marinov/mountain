@@ -1,49 +1,52 @@
 # Mountain rework: showcase and honest status (branch mountain-rework-2, PR #44, draft)
 
-Every row says where it was proven: **TESTED-IN-VM** (booted image in QEMU on GitHub Actions), **TESTED-IN-CI** (static or unit test on a Linux runner), **TESTED-LOCAL** (on the owner's Windows machine, static only), **NOT-TESTED**.
-Evidence = run ids below. A row without evidence is NOT-TESTED.
+Labels: **TESTED-IN-VM** (booted image in QEMU on GitHub Actions), **TESTED-IN-CI** (static/unit test on a Linux runner), **TESTED-LOCAL** (owner's Windows machine, static only), **NOT-TESTED**.
+A claim without a run id is NOT-TESTED. Screenshots are real `screendump`s from the VM runs named below.
 
-## What the VM shows (screenshots from vm-test run 48298744206, commit 5643b06, taken with QEMU `screendump`)
-| Screenshot | What it shows |
-|------------|---------------|
-| [06-desktop](showcase/06-desktop.png) | Windows-11 layout: centred taskbar, glass taskbar, desktop folders; macOS-like glass on shell chrome only |
-| [12-security-page](showcase/12-security-page.png) | Settings > Security page |
-| [15-active-protection](showcase/15-active-protection.png) | Active Protection |
-| [16-settings-protection](showcase/16-settings-protection.png) | Protection page |
-| [17-security-page-after-scans](showcase/17-security-page-after-scans.png) | Security page after scans |
-| [20-start-power-menu-windows](showcase/20-start-power-menu-windows.png) | Start / power menu with "Restart into Windows" |
-| [22-gate-blocked-message](showcase/22-gate-blocked-message.png) | The download gate message with the Trust button |
+## Screenshots (docs/showcase/)
+| Screenshot | What it shows | Run |
+|------------|---------------|-----|
+| [06-desktop](showcase/06-desktop.png) | Windows-11 layout: centred taskbar, glass taskbar, desktop folders | 48298744206 |
+| [12-security-page](showcase/12-security-page.png), [17-security-page-after-scans](showcase/17-security-page-after-scans.png) | Settings > Security | 48298744206 |
+| [15-active-protection](showcase/15-active-protection.png), [16-settings-protection](showcase/16-settings-protection.png) | Active Protection / Protection page | 48298744206 |
+| [20-start-power-menu-windows](showcase/20-start-power-menu-windows.png) | Start / power menu with "Restart into Windows" | 48298744206 |
+| [22-gate-blocked-message](showcase/22-gate-blocked-message.png) | The download gate message with the Trust button | 48298744206 |
+| [guardian-polkit-prompt](showcase/guardian-polkit-prompt.png) | **The real polkit prompt** for Guardian restore: "Enter your admin password to allow or restore a flagged file" ("Authenticating as root"), shown by Plasma's own agent | 48340527668 |
+| [guardian-polkit-after](showcase/guardian-polkit-after.png) | Same session after the password: the prompt is gone; the Protection card reads "Definitions: 2026-12-09 17:08" (the virus-definition fix works) | 48354015240 |
+| [taskbar-transparency-off](showcase/taskbar-transparency-off.png) | Taken after `glass off`, **but not conclusive**: the Settings window covers the screen and looks the same as with glass on. It proves the switch runs (`glass=off`), not that the solid fallback is legible | 48354015240 |
 
 ## Result table
-Filled in from the CI/VM logs; see PROGRESS.md for the run ids. (Rows are updated as runs finish.)
-
 | # | Claim | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Normal and NVIDIA images build; image checks pass 51 phases | TESTED-IN-CI | run 48296643117 (commit 5643b06) |
-| 2 | Guardian daemon starts, answers over its socket | TESTED-IN-VM | run 48298744206: `guardian: service running` PASS, `answers over its socket` PASS |
-| 3 | The user's programs cannot read or write the quarantine | TESTED-IN-VM | same run, PASS |
-| 4 | The scan helper has no network | TESTED-IN-VM | same run, PASS |
-| 5 | Guardian scan quarantines the self-test file | **FAIL in the first VM run** (`verdict: warn, could not scan`: the sandboxed scan did not run; a failed scan is a warning, never clean). Diagnostics added in commit a5be926; fix pending | run 48298744206 |
-| 6 | Restore and allow need the admin password (polkit) | NOT-TESTED (depends on row 5; the rows ran against an empty quarantine) | |
-| 7 | A real polkit prompt with an agent in a graphical session (screenshot) | NOT-TESTED | |
-| 8 | mountain-security / mountain-protect go through Guardian, roll back with `MOUNTAIN_GUARDIAN=0` | TESTED-IN-CI (fake Guardian: `tests/test-security-guardian.sh`, 9 rows) after the fix in commit 0e7e1cf; NOT-TESTED against the real daemon | |
-| 9 | Hardening drop-ins on the 11 root units | TESTED-IN-CI (static) + INFO scores in the VM (`mountain-guardian.service 4.4 OK`, `mountain-gate.service 7.9 EXPOSED`) | run 48298744206 |
-| 10 | Audit #3 #5 #7 #9 closed by decision with guard tests | TESTED-IN-CI (`tests/test-audit-closed.sh`) | |
-| 11 | ISO checksums signed with cosign | NOT-TESTED (runs on main only, at the next release) | |
-| 12 | GitHub: CodeQL, secret scanning + push protection, Dependabot, main ruleset | Set and read back with `gh api` (ruleset 29105512); the first CodeQL run is not read yet | |
-| 13 | Malware detection | Not claimed. No third-party rules ship (docs/RULES-LICENCES.md). Mountain does **not** detect all malware | |
-| 14 | Blur cost on the owner's iGPU; boot time and idle RAM baseline | NOT-TESTED: needs the owner's laptop, see "Commands for you" | |
-| 15 | Hardware: video decode (dav1d), kernel, Mesa | INFO rows added to the VM test; result pending | |
-| 16 | SLSA provenance | Skipped on purpose (docs/DECISIONS.md) | |
+| 1 | Normal and NVIDIA images build; the image check passes 51 phases | TESTED-IN-CI | run 48364271533 (commit f2868c1), earlier 48296643117 |
+| 2 | Guardian daemon starts and answers; users cannot read or write the quarantine; the scan helper has no network | TESTED-IN-VM | runs 48340527668, 48354015240 (PASS rows) |
+| 3 | A scan quarantines the self-test file and removes it; a clean file is allowed | TESTED-IN-VM | run 48340527668 (scan sandbox used: `uid-drop`) |
+| 4 | Restore and allow without the admin password are refused | TESTED-IN-VM | run 48340527668 |
+| 5 | A real polkit prompt appears and, with the password, the file is restored | TESTED-IN-VM | prompt: run 48340527668 (screenshot); restore after the password: run 48354015240 `{"ok": true, "restored": ...}` |
+| 6 | The preferred scan sandbox (`systemd-run`) | **Does not work inside the daemon's own sandbox** ("Connection reset by peer"). The fallback (unprivileged user `nobody`, limits) is what runs. Weaker; documented in the code and ADR | runs 48311914027, 48340527668 |
+| 7 | Virus-definition units start | TESTED-IN-VM after removing `NoNewPrivileges` from them (my hardening had broken them; cause suspected as an SELinux domain transition) | run 48354015240: failed units none, definitions date shown |
+| 8 | `mountain-security` / `mountain-protect` use Guardian, roll back with `MOUNTAIN_GUARDIAN=0` | TESTED-IN-CI (fake Guardian, `tests/test-security-guardian.sh`) and TESTED-IN-VM through the old rows (216 PASS, 3 FAIL in run 48354015240; the 3 were the content-key flaw, fixed in f2868c1) | |
+| 9 | Two files with identical bytes are two restorable items | TESTED-LOCAL (25 unit tests); full VM run on f2868c1 pending (run 48367337395) | |
+| 10 | Hardening drop-ins on the 11 root units | TESTED-IN-CI (static) + VM exposure scores (INFO) | |
+| 11 | Audit #3 #5 #7 #9 closed by decision with guard tests | TESTED-IN-CI (`tests/test-audit-closed.sh`) | docs/DECISIONS.md |
+| 12 | ISO checksums signed with cosign | NOT-TESTED (runs on main only, at the next release) | |
+| 13 | GitHub: CodeQL, secret scanning + push protection, Dependabot, ruleset on main | Set, read back with `gh api` (ruleset 29105512); CodeQL's first alert (Lint job permissions) fixed on the branch, closes when it reaches `main` | |
+| 14 | Malware detection | Not claimed. No third-party rules ship (docs/RULES-LICENCES.md). Mountain does **not** detect all malware | |
+| 15 | Blur cost on the owner's iGPU; boot time and idle RAM baseline | NOT-TESTED: needs the owner's laptop, command below | |
+| 16 | Hardware: video decode (dav1d), kernel, Mesa | INFO rows in the VM test; result in the final full run | |
+| 17 | SLSA provenance | Skipped on purpose (docs/DECISIONS.md) | |
+
+## What the reviews found (and what was done)
+Two read-only reviewers ran on the Guardian code (security and correctness). Findings fixed in b8e0e16: admin password on every change (no 5-minute keep window), no cross-account record takeover, atomic store with hash check, size quota and log rotation, polkit subject pinned at accept time, bounded concurrency and a request deadline, restore trusts content only after the write, ClamAV keeps its sandbox in Guardian mode, a failed removal is a failure. Accepted: the unauthenticated `is_allowed` hash check, the weaker scan fallback. The `/security-review` skill embedded the wrong checkout's diff; the review was done on the real diff instead.
 
 ## Not tested (honest list)
-- Guardian restore, allow and the polkit prompt (rows 6, 7) until the scan sandbox is fixed.
 - Anything on real hardware: boot, GPU, video decode, blur cost, battery. QEMU has no GPU.
-- The old overlapping pieces (`mountain-protect-guard`, the three virus-definition units) are still present: Guardian is connected to `mountain-security` and `mountain-protect`, but they are not removed yet (removal only after a VM re-test passes).
-- The Security page QML was not changed; the quarantine names it shows are now `name~id` (the id suffix is visible).
-- ISO signing, the rule-update channel (not built), the first CodeQL result.
+- Solid-fallback legibility with transparency off (the screenshot above is not conclusive), reduced motion, contrast on glass, the "max 3 blurred surfaces" rule (cannot be counted statically).
+- ISO signing, the rule-update channel (not built), the final full VM run on f2868c1 (run 48367337395, in progress when this was written).
+- The old overlapping pieces: `mountain-protect-guard` and the virus-definition units stay on purpose (they watch the watcher and feed ClamAV); only the quarantine and allowlist moved. The old per-user code paths are the rollback.
+- The Security page QML shows Guardian items with the id suffix hidden; no other QML change.
 
-## Command for you (one, on your laptop inside the installed Mountain, in a graphical session; changes nothing on disk or boot)
+## Command for you (one, inside the installed Mountain, in a graphical session; changes nothing on disk or boot)
 ```bash
 cd /tmp && for f in baseline blur-cost; do curl -fsSLO https://raw.githubusercontent.com/borisalv-marinov/mountain/mountain-rework-2/tests/perf/$f.sh; done && bash baseline.sh | tee perf-result.txt; bash blur-cost.sh | tee -a perf-result.txt
 ```
