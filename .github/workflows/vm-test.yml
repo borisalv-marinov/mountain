@@ -1484,6 +1484,18 @@ jobs:
           chk "guardian: the scan helper has no network" 0 "systemd-run --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes -- curl -sS -m 5 https://example.com 2>&1 | head -2 | paste -sd' ' -" 'resolve|unreachable|connect'
           chk "guardian: hardening scores of the root services" 2 "systemd-analyze security --no-pager 2>/dev/null | grep -E 'mountain-' | awk '{print \$1, \$(NF-2), \$(NF-1)}' | paste -sd';' -" 'mountain'
           R "$LT /usr/libexec/mountain-guardian-ctl delete $GDID" || true
+          # a REAL polkit prompt in the graphical session: Plasma's agent asks for the admin password, we type it, the file comes back.
+          # The file is put in quarantine with the scanner-report op (independent of the YARA sandbox), restore runs the way the
+          # Security page runs it (a systemd --user unit), a screenshot shows the prompt.
+          GRID=$(printf 'MOUNTAIN-GUARDIAN-RESTORE-TEST' | sha256sum | cut -d' ' -f1)
+          R "$(TL 'printf MOUNTAIN-GUARDIAN-RESTORE-TEST > ~/Projects/gd-restore')"
+          chk "guardian: a scanner-reported file is quarantined and removed" 1 "$(TL '/usr/libexec/mountain-guardian-ctl quarantine $HOME/Projects/gd-restore ClamAV-test; ls ~/Projects/gd-restore 2>&1') | paste -sd' ' -" '"removed": true.*No such file'
+          R "$LT systemd-run --user --collect --quiet --unit=gd-restore-test /bin/sh -c '/usr/libexec/mountain-guardian-ctl restore $GRID > /tmp/gd-restore.out 2>&1'" || true
+          sleep 10; shot guardian-polkit-prompt
+          chk "guardian: a polkit prompt is on screen (agent process asked)" 2 "pgrep -af 'polkit-kde-authentication-agent|polkit-kde-authentication-agent-1' | head -1" '.'
+          QM type $LPW; QM key ret; sleep 10; shot guardian-polkit-after
+          chk "guardian: after the password the file is restored" 1 "cat /tmp/gd-restore.out; ls ~looktest/Projects/gd-restore 2>&1" '"restored".*gd-restore'
+          R "rm -f ~looktest/Projects/gd-restore ~looktest/Projects/gd-restore.restored; /usr/libexec/mountain-guardian-ctl delete $GRID" || true
           # Phase 5 (docs/HARDWARE.md): what video decode the image really has (INFO: no GPU in this VM)
           chk "hardware: AV1 software decoder (libdav1d) in ffmpeg" 2 "ffmpeg -hide_banner -decoders 2>&1 | grep -c libdav1d; ffmpeg -version 2>&1 | head -1" '.'
           chk "hardware: kernel and Mesa the image really runs" 2 "uname -r; rpm -q mesa-dri-drivers mesa-vulkan-drivers 2>&1 | paste -sd' ' -" '.'

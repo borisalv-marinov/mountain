@@ -338,9 +338,9 @@ ColumnLayout {
             padding: 12
             RowLayout {
                 Layout.fillWidth: true
-                GText { Layout.fillWidth: true; text: modelData }
-                GlassButton { text: i18n("Restore"); Accessible.name: i18n("Restore %1", modelData); onClicked: sec.start("fix", sec.helper + " quarantine-restore " + sec.q(modelData)) }
-                GlassButton { text: i18n("Delete"); Accessible.name: i18n("Delete %1", modelData); onClicked: sec.start("fix", sec.helper + " quarantine-delete " + sec.q(modelData)) }
+                GText { Layout.fillWidth: true; text: modelData.replace(/~[0-9a-f]{64}$/, "") } // Guardian ids stay hidden
+                GlassButton { text: i18n("Restore"); Accessible.name: i18n("Restore %1", modelData.replace(/~[0-9a-f]{64}$/, "")); onClicked: sec.start("fix", sec.helper + " quarantine-restore " + sec.q(modelData)) }
+                GlassButton { text: i18n("Delete"); Accessible.name: i18n("Delete %1", modelData.replace(/~[0-9a-f]{64}$/, "")); onClicked: sec.start("fix", sec.helper + " quarantine-delete " + sec.q(modelData)) }
             }
         }
     }
