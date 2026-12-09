@@ -169,10 +169,10 @@ def _handle(req, creds, store, env):
         if verdict == "quarantine":
             if len(store.list(mine)) >= 500 or store.total_bytes() + len(data) > QUOTA:  # nobody can fill the disk through the quarantine
                 return {"ok": False, "error": "quarantine is full: delete items first"}
-            store.quarantine(data, uid, path, reason)
+            rid = store.quarantine(data, uid, path, reason)
             if not env["remove_as"](uid, gid, path):  # kept in quarantine either way; say so
                 reason += " (stored, but the original could not be removed)"
-        res = {"ok": True, "verdict": verdict, "reason": reason, "identity": ident, "id": digest}
+        res = {"ok": True, "verdict": verdict, "reason": reason, "identity": ident, "id": rid if verdict == "quarantine" else digest}
         if LAST_SANDBOX:
             res["sandbox"] = LAST_SANDBOX
         if hits is None and LAST_SCAN_ERROR:
@@ -188,9 +188,9 @@ def _handle(req, creds, store, env):
         if len(store.list(mine)) >= 500 or store.total_bytes() + len(data) > QUOTA:
             return {"ok": False, "error": "quarantine is full: delete items first"}
         name = str(req.get("reason") or "scanner")[:200]
-        store.quarantine(data, uid, path, "scanner: " + name)
+        rid = store.quarantine(data, uid, path, "scanner: " + name)
         removed = env["remove_as"](uid, gid, path)
-        return {"ok": True, "id": sha256(data), "removed": bool(removed)}
+        return {"ok": True, "id": rid, "removed": bool(removed)}
     if op == "is_allowed":  # a hash the owner allowed (Active Protection asks before it reports a file)
         h = req.get("sha256")
         return {"ok": True, "allowed": isinstance(h, str) and bool(store.allowed(h))}
@@ -214,7 +214,7 @@ def _handle(req, creds, store, env):
         if not env["authorize"](pid, uid, start):
             return {"ok": False, "error": "not authorized"}
         data, meta = item
-        digest = str(req["id"])
+        digest = meta["sha"]  # the allowlist holds content hashes; the id names one record
         if op == "restore" and uid != meta["uid"]:
             return {"ok": False, "error": "only the owner can restore it"}
         store.allow(digest)  # content the user trusted is not quarantined again
@@ -227,7 +227,7 @@ def _handle(req, creds, store, env):
             else:
                 store.disallow(digest)  # nothing came back, so the content is not trusted either
                 return {"ok": False, "error": "could not write the file back"}
-            store.delete(digest, None)
+            store.delete(str(req["id"]), None)
             return {"ok": True, "restored": target}
         return {"ok": True}
     return {"ok": False, "error": "unknown op"}

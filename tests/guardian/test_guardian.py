@@ -75,8 +75,9 @@ class StoreTests(unittest.TestCase):
 
     def test_quarantine_roundtrip_and_owner_isolation(self):
         d = self.s.quarantine(b"evil", 1000, "/home/a/x", "matched r")
-        self.assertEqual(d, sha256(b"evil"))
+        self.assertEqual(d, Store.record_id(sha256(b"evil"), 1000, "/home/a/x"))
         self.assertEqual(self.s.get(d, 1000)[0], b"evil")
+        self.assertEqual(self.s.get(d, 1000)[1]["sha"], sha256(b"evil"))
         self.assertIsNone(self.s.get(d, 1001))          # another account cannot see or take it
         self.assertEqual(len(self.s.list(1001)), 0)
         self.assertEqual(len(self.s.list(None)), 1)     # root sees all
@@ -197,9 +198,20 @@ class Handle(unittest.TestCase):
         self.files["/home/b/copy"] = b"BAD"
         self.assertTrue(self.call({"op": "quarantine", "path": "/home/a/bad", "reason": "x"}, uid=1000)["ok"])
         self.assertTrue(self.call({"op": "quarantine", "path": "/home/b/copy", "reason": "y"}, uid=1001)["ok"])
-        self.assertEqual(len(self.store.list(1000)), 1)   # a's item is still a's
-        self.assertEqual(len(self.store.list(1001)), 0)
-        self.assertFalse(self.call({"op": "delete", "id": sha256(b"BAD")}, uid=1001)["ok"])
+        self.assertEqual(len(self.store.list(1000)), 1)   # a's item is still a's, b has a record of their own
+        self.assertEqual(len(self.store.list(1001)), 1)
+        self.assertNotEqual(self.store.list(1000)[0]["id"], self.store.list(1001)[0]["id"])
+        self.assertFalse(self.call({"op": "delete", "id": self.store.list(1000)[0]["id"]}, uid=1001)["ok"])
+
+    def test_same_bytes_in_two_folders_are_two_items(self):
+        self.files["/home/a/copy"] = b"BAD"
+        self.call({"op": "quarantine", "path": "/home/a/bad", "reason": "x"})
+        self.call({"op": "quarantine", "path": "/home/a/copy", "reason": "x"})
+        items = self.store.list(1000)
+        self.assertEqual(sorted(i["path"] for i in items), ["/home/a/bad", "/home/a/copy"])
+        self.assertTrue(self.call({"op": "restore", "id": items[0]["id"]})["ok"])
+        self.assertEqual(len(self.store.list(1000)), 1)                       # the other copy is still there
+        self.assertIsNotNone(self.store.get(self.store.list(1000)[0]["id"], 1000))  # and its content too
 
     def test_failed_restore_does_not_leave_the_content_allowed(self):
         self.call({"op": "scan", "path": "/home/a/bad"})
@@ -208,7 +220,7 @@ class Handle(unittest.TestCase):
             self.files["/home/a/bad" + n] = b"taken"
         orig = self.env["write_as"]
         self.env["write_as"] = lambda uid, gid, p, d: False   # nothing can be written
-        r = self.call({"op": "restore", "id": sha256(b"BAD")})
+        r = self.call({"op": "restore", "id": self.store.list(1000)[0]["id"]})
         self.env["write_as"] = orig
         self.assertFalse(r["ok"])
         self.assertFalse(self.store.allowed(sha256(b"BAD")))
@@ -218,7 +230,7 @@ class Handle(unittest.TestCase):
         self.call({"op": "scan", "path": "/home/a/bad"})
         self.files["/home/a/bad"] = b"x"
         self.files["/home/a/bad.restored"] = b"x"
-        r = self.call({"op": "restore", "id": sha256(b"BAD")})
+        r = self.call({"op": "restore", "id": self.store.list(1000)[0]["id"]})
         self.assertEqual(r["restored"], "/home/a/bad.restored.1")
 
     def test_quota_refuses_when_full(self):
@@ -234,8 +246,8 @@ class Handle(unittest.TestCase):
         with open(os.path.join(self.store.qdir, "f" * 64 + ".json"), "w") as f:
             f.write("{broken")
         self.assertEqual(len(self.store.list(1000)), 1)
-        d = sha256(b"BAD")
-        dp = os.path.join(self.store.qdir, d + ".data")
+        d = self.store.list(1000)[0]["id"]
+        dp = os.path.join(self.store.qdir, sha256(b"BAD") + ".data")
         os.chmod(dp, 0o600)
         with open(dp, "wb") as f:
             f.write(b"truncated")
@@ -256,14 +268,14 @@ class Handle(unittest.TestCase):
         self.auth = False
         self.assertEqual(self.call({"op": "restore", "id": d})["error"], "not authorized")
         self.assertEqual(self.written, [])
-        self.assertFalse(self.store.allowed(d))      # a refused request changes nothing
+        self.assertFalse(self.store.allowed(sha256(b"BAD")))      # a refused request changes nothing
         self.assertEqual(self.call({"op": "restore", "id": d}, uid=1001)["error"], "no such item")
         self.auth = True
         self.assertEqual(self.call({"op": "restore", "id": d}, uid=0)["error"], "only the owner can restore it")
         r = self.call({"op": "restore", "id": d})
         self.assertTrue(r["ok"])
         self.assertEqual(self.written[-1][:2], (1000, "/home/a/bad"))
-        self.assertTrue(self.store.allowed(d))
+        self.assertTrue(self.store.allowed(sha256(b"BAD")))
         self.assertEqual(self.store.list(None), [])
 
     def test_restore_name_taken_uses_suffix(self):

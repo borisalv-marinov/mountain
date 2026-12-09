@@ -60,33 +60,35 @@ class Store:
             self._write_atomic(self.allow_file, "".join(keep), 0o600, False)
             self.log("disallow", digest=digest)
 
-    # --- quarantine: <sha256>.data (0400) + <sha256>.json (owner uid, original path, reason, time)
+    # --- quarantine: content is stored once (<sha256>.data, 0400); every removed file has its own record <id>.json,
+    # id = sha256(content hash, uid, original path): two copies of the same bytes (EICAR in two folders) stay two items,
+    # and one account can never take over another account's record.
     def total_bytes(self):
         return sum(os.path.getsize(os.path.join(self.qdir, n)) for n in os.listdir(self.qdir) if n.endswith(".data"))
 
+    @staticmethod
+    def record_id(digest, uid, path):
+        return sha256(("%s\0%d\0%s" % (digest, uid, path)).encode("utf-8", "surrogateescape"))
+
     def quarantine(self, data, uid, path, reason):
+        """returns the record id; the content hash is in the record (meta["sha"])."""
         digest = sha256(data)
+        rid = self.record_id(digest, uid, path)
         data_path = os.path.join(self.qdir, digest + ".data")
-        meta_path = os.path.join(self.qdir, digest + ".json")
         with self.lock:
             if not os.path.exists(data_path):  # content-addressed: the same bytes are never rewritten
                 self._write_atomic(data_path, data, 0o400, True)
-            old = self._meta(meta_path)
-            if old is not None and old.get("uid") != uid:
-                # identical bytes already quarantined for another account: that record stays theirs (nobody can take it over)
-                self.log("quarantine-duplicate", digest=digest, uid=uid, path=path)
-                return digest
-            meta = {"uid": uid, "path": path, "reason": reason, "time": int(time.time())}
-            self._write_atomic(meta_path, json.dumps(meta), 0o600, False)
-            self.log("quarantine", digest=digest, **meta)
-        return digest
+            meta = {"sha": digest, "uid": uid, "path": path, "reason": reason, "time": int(time.time())}
+            self._write_atomic(os.path.join(self.qdir, rid + ".json"), json.dumps(meta), 0o600, False)
+            self.log("quarantine", id=rid, **meta)
+        return rid
 
     @staticmethod
     def _meta(path):
         try:
             with open(path, encoding="utf-8") as f:
                 m = json.load(f)
-            return m if isinstance(m, dict) else None
+            return m if isinstance(m, dict) and _SHA.match(str(m.get("sha", ""))) else None
         except (FileNotFoundError, ValueError):
             return None
 
@@ -100,29 +102,34 @@ class Store:
                 out.append(dict(meta, id=name[:-5]))
         return out
 
-    def get(self, digest, uid=None):
+    def get(self, rid, uid=None):
         """(data, meta) for one item; None when it is absent, damaged or belongs to another uid (uid=None: root, any)."""
-        if not _SHA.match(digest):
+        if not _SHA.match(rid):
             return None
-        meta = self._meta(os.path.join(self.qdir, digest + ".json"))
+        meta = self._meta(os.path.join(self.qdir, rid + ".json"))
         if meta is None or (uid is not None and meta.get("uid") != uid):
             return None
         try:
-            with open(os.path.join(self.qdir, digest + ".data"), "rb") as f:
+            with open(os.path.join(self.qdir, meta["sha"] + ".data"), "rb") as f:
                 data = f.read()
         except FileNotFoundError:
             return None
-        return (data, meta) if sha256(data) == digest else None  # a truncated or altered file is never restored
+        return (data, meta) if sha256(data) == meta["sha"] else None  # a truncated or altered file is never restored
 
-    def delete(self, digest, uid=None):
+    def delete(self, rid, uid=None):
         with self.lock:
-            if self.get(digest, uid) is None:
+            item = self.get(rid, uid)
+            if item is None:
                 return False
-            for ext in (".data", ".json"):
-                p = os.path.join(self.qdir, digest + ext)
-                os.chmod(p, 0o600)  # a read-only file cannot be unlinked on Windows (tests); harmless on Linux
-                os.unlink(p)
-            self.log("delete", digest=digest)
+            sha = item[1]["sha"]
+            mp = os.path.join(self.qdir, rid + ".json")
+            os.chmod(mp, 0o600)
+            os.unlink(mp)
+            if not any(m.get("sha") == sha for m in self.list(None)):  # the content goes when its last record goes
+                dp = os.path.join(self.qdir, sha + ".data")
+                os.chmod(dp, 0o600)  # a read-only file cannot be unlinked on Windows (tests); harmless on Linux
+                os.unlink(dp)
+            self.log("delete", id=rid)
             return True
 
     def log(self, event, **fields):

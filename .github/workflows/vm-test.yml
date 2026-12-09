@@ -1476,10 +1476,12 @@ jobs:
           chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
           R "rm -f /etc/polkit-1/rules.d/99-vmtest-guardian.rules" # the test-only rule is gone: from here polkit decides
           # rework: Guardian (root daemon, root-owned quarantine, scan in a sandbox, polkit for changes). Harmless self-test marker only.
-          GDID=$(printf 'MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e' | sha256sum | cut -d' ' -f1)
+          # a quarantine item's id names ONE removed file (not its content): read it from the list after the quarantine happened
+          RID() { R "$LT /usr/libexec/mountain-guardian-ctl list" | python3 -c "import json,sys; d=json.load(sys.stdin); print(next((i['id'] for i in d.get('items',[]) if i['path'].endswith(sys.argv[1])), ''))" "$1"; }
           chk "guardian: service running" 1 "systemctl is-active mountain-guardian" '^active$'
           chk "guardian: answers over its socket" 1 "$LT /usr/libexec/mountain-guardian-ctl status" '"ok": true'
           chk "guardian: scan quarantines the self-test file and removes it" 1 "{ $(TL 'printf MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e > ~/Projects/gd-test; /usr/libexec/mountain-guardian-ctl scan $HOME/Projects/gd-test; ls ~/Projects/gd-test 2>&1'); } 2>&1 | paste -sd' ' -" '"verdict": "quarantine".*No such file'
+          GDID=$(RID /gd-test); echo "guardian item id: $GDID" >> guardian-diag.txt
           # full evidence for the artifact (the report cell shows 80 characters only)
           R "$(TL 'printf MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e > ~/Projects/gd-diag; /usr/libexec/mountain-guardian-ctl scan $HOME/Projects/gd-diag; rm -f ~/Projects/gd-diag'); echo ---; journalctl -u mountain-guardian -n 40 --no-pager -o cat; echo ---; systemctl show mountain-guardian -p CapabilityBoundingSet -p ProtectSystem; ls -l /usr/lib/mountain-guardian/site | head -5; ausearch -m avc -ts recent 2>/dev/null | tail -5" > guardian-diag.txt 2>&1
           chk "guardian: which scan sandbox ran (systemd-run preferred, uid-drop fallback)" 2 "$(TL 'printf clean > ~/Projects/gd-clean; /usr/libexec/mountain-guardian-ctl scan $HOME/Projects/gd-clean; rm -f ~/Projects/gd-clean') | grep -o '\"sandbox\": \"[a-z-]*\"'" 'sandbox'
@@ -1495,9 +1497,10 @@ jobs:
           # a REAL polkit prompt in the graphical session: Plasma's agent asks for the admin password, we type it, the file comes back.
           # The file is put in quarantine with the scanner-report op (independent of the YARA sandbox), restore runs the way the
           # Security page runs it (a systemd --user unit), a screenshot shows the prompt.
-          GRID=$(printf 'MOUNTAIN-GUARDIAN-RESTORE-TEST' | sha256sum | cut -d' ' -f1)
+          # (id read from the list below)
           R "$(TL 'printf MOUNTAIN-GUARDIAN-RESTORE-TEST > ~/Projects/gd-restore')"
           chk "guardian: a scanner-reported file is quarantined and removed" 1 "$(TL '/usr/libexec/mountain-guardian-ctl quarantine $HOME/Projects/gd-restore ClamAV-test; ls ~/Projects/gd-restore 2>&1') | paste -sd' ' -" '"removed": true.*No such file'
+          GRID=$(RID /gd-restore)
           R "echo root:$LPW | chpasswd" # the prompt says 'Authenticating as root': a throw-away VM password for the check, locked again below
           R "$LT systemd-run --user --collect --quiet --unit=gd-restore-test /bin/sh -c '/usr/libexec/mountain-guardian-ctl restore $GRID > /tmp/gd-restore.out 2>&1'" || true
           sleep 10; shot guardian-polkit-prompt
