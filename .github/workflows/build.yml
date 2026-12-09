@@ -47,6 +47,8 @@ jobs:
         run: bash tests/test-unit-hardening.sh
       - name: Shellcheck (errors only)
         run: bash tests/test-shellcheck.sh
+      - name: Test closed audit items keep their guard rails
+        run: bash tests/test-audit-closed.sh
       - name: Test security scripts go through Guardian (and roll back)
         run: bash tests/test-security-guardian.sh
       - name: Test design tokens are consistent

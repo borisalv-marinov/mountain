@@ -11,3 +11,10 @@ Format: date, decision, reason, how to undo. Newest last.
 6. **Bazzite's kernel is kept** (ublue `ogc`, not stock Fedora). Reason: handheld/controller support, akmods; replacing it is a large, unmaintained fork.
 7. **No cosign signing of PR builds with a separate key (audit #7).** See AUDIT; decided in gate D.
 8. **No Auto-fix**, no repo settings beyond the owner's pre-approved list.
+
+## Audit items closed by a decision (each has a guard test in tests/test-audit-closed.sh)
+- **#3 Windows boot without a password: kept.** Reason: it is the "Restart into Windows" convenience of a Windows-11-feel dual-boot PC; the root part only sets the one-time BootNext to the existing Windows entry and never reboots. Guard: it must stay the only passwordless polkit action. Undo: set `<allow_active>auth_admin</allow_active>` in org.mountain.windows-boot.policy.
+- **#5 Base image tag moves: kept on purpose.** Reason: pinning a digest would freeze Bazzite's security updates; BlueBuild does not document digest pinning for `image-version` (unverified, so not tried). Control instead: each build records the base digest, and `:latest` is only published after the candidate passes the VM tests.
+- **#7 PR builds signed with the release key: accepted.** Reason: the BlueBuild action requires `cosign_private_key`; a second key needs the owner's secret (not allowed to touch). Fork PRs get no secrets by GitHub default; the guard test forbids `pull_request_target` and `contents: write`.
+- **#9 firewalld read-only grant: kept.** Reason: the Security page runs in a systemd --user service that is in no login session, so "active session" cannot be required; the grant covers read-only info actions only. Guard: the rules file may name exactly three action ids.
+- **#6 Try-Mountain VM password `123`:** the owner's choice, left alone; it is a throw-away runner VM. The cloudflared download is now checked against its published digest.
