@@ -3,14 +3,14 @@
 After /clear: read this file and docs/SKILLS-PLAYBOOK.md, then continue. Branch: `mountain-rework` (cut from v76-iso, 2026-12-09).
 
 ## Current step
-Phase 0: tools. Next: Phase 1 (graph update + audit).
+Phase 1 done (docs/AUDIT.md). Next: Phase 2 design + threat model: STOP, owner switches to Opus with /model.
 
 ## Checklist
 - [x] Branch `mountain-rework` created (never touch main, no force-push, no merge)
 - [x] docs/SKILLS-PLAYBOOK.md saved
 - [x] PROGRESS.md created
-- [ ] Phase 0 tools (see below)
-- [ ] Phase 1 map + docs/AUDIT.md
+- [x] Phase 0 tools (see below)
+- [x] Phase 1 map + docs/AUDIT.md
 - [ ] Phase 2 design + docs/MOUNTAIN-PLAN.md (OPUS)
 - [ ] Phase 3 fix top security problems
 - [ ] Phase 4 Guardian (design on OPUS first; final review on OPUS)
@@ -44,4 +44,17 @@ The branch started with uncommitted owner edits (README, V7.x-STATUS, docs/*, re
 - VM tests: QEMU only; there is an existing tests/vm directory to reuse.
 
 ## Open problems
-- Premise mismatch above: owner should confirm "no C/asm exists" (checked with git ls-files on this branch).
+- Premise mismatch resolved: owner confirmed (2026-12-09) Mountain is a BlueBuild/Bazzite image, no C/asm/Rust.
+
+## Owner update after Phase 0 (applied 2026-12-09)
+- Dropped: c-review, zeroize-audit, rust-review (revisit only if Rust is added). Keep: /security-review, agamm/claude-code-owasp, insecure-defaults, sharp-edges, supply-chain-risk-auditor, differential-review, yara-authoring. "Cut assembly" is void.
+- Phase 3: fix top audit findings (shell/systemd/polkit/SELinux/QML/recipes/CI/signing), smallest safe fix, each with a check.
+- Phase 4 Guardian: NO kernel hooks. Orchestrate SELinux, Flatpak sandbox/portals, signed image updates + YARA-X scanning behind one policy engine and one UI. Simplest language first; Rust only if needed. One-page design, then STOP for Opus.
+- Phase 5: verify what Bazzite already does for drivers and video decode; do not rebuild.
+- Phase 6: DESIGN.md tokens; Impeccable/frontend-design only for web views; for QML measure KWin blur cost on the owner's iGPU.
+- Testing: static checks locally, image builds in GitHub Actions, boot the ISO in a VM. Never touch the real boot setup.
+- claude CLI: `C:\Users\marin\.local\bin\claude.exe` (v2.1.332), not on PATH; call by full path, do not change PATH.
+- shellcheck-py lives in a scratch venv (session scratchpad), not in the repo or system.
+
+## Phase 1 result
+docs/AUDIT.md has the top 10 and what was NOT verified (systemd-analyze security, SELinux runtime, QML line by line). Biggest: #1 protection trust data lives in the user's home, #2 no sandboxing on root services.
