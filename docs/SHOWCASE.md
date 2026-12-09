@@ -43,11 +43,8 @@ Filled in from the CI/VM logs; see PROGRESS.md for the run ids. (Rows are update
 - The Security page QML was not changed; the quarantine names it shows are now `name~id` (the id suffix is visible).
 - ISO signing, the rule-update channel (not built), the first CodeQL result.
 
-## Commands for you (your laptop; nothing here changes your disk or boot)
-Inside the installed Mountain, in a graphical session:
-```powershell
-# (run these two inside Mountain's terminal, not Windows)
-bash /usr/share/mountain/tests/perf/baseline.sh
-bash /usr/share/mountain/tests/perf/blur-cost.sh
+## Command for you (one, on your laptop inside the installed Mountain, in a graphical session; changes nothing on disk or boot)
+```bash
+cd /tmp && for f in baseline blur-cost; do curl -fsSLO https://raw.githubusercontent.com/borisalv-marinov/mountain/mountain-rework-2/tests/perf/$f.sh; done && bash baseline.sh | tee perf-result.txt; bash blur-cost.sh | tee -a perf-result.txt
 ```
-Send back the lines starting with PASS, FAIL, INFO and RESULT. (If the scripts are not in the image yet, copy `tests/perf/*.sh` from the repo.)
+`blur-cost.sh` asks you to drag a window in circles for 15 seconds twice. Send back `/tmp/perf-result.txt` (lines starting PASS, FAIL, INFO, RESULT). VM numbers are not a baseline; only this run is.

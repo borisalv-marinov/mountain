@@ -4,8 +4,15 @@ After /clear: read this file, docs/SKILLS-PLAYBOOK.md, docs/MOUNTAIN-PLAN.md. Wo
 
 ## GATES (owner order 2026-12-09, strict order A-I; label every claim TESTED-IN-VM / TESTED-IN-CI / NOT-TESTED; no "done" without a log/screenshot; PR stays draft; no Auto-fix; at step C stop and tell the owner to run /model (Opus))
 - Gate A: PASSED, TESTED-IN-CI. Run 48296643117 (pull_request, sha 5643b06): Lint success (incl. 17 Guardian unit tests), both images built, `PASS: 51 phases` in both image logs (phase 51 = Guardian files, unit enabled, yara_x importable in the real image). Base digests recorded: bazzite:stable = sha256:c264498340..., bazzite-nvidia:stable = sha256:079ecff1e3.... Push run 48296637826: builds success, Test Image jobs were still running when checked.
-- Gate B: IN PROGRESS. vm-test dispatched on the branch with parts=security: run 48298744206.
-- Gates C-I: not started.
+- Gate B: FAILED once (run 48298744206, commit 5643b06, TESTED-IN-VM): daemon + socket + quarantine permissions + no-network PASS; scan row FAIL (`verdict warn, could not scan` = the systemd-run sandbox did not run; cause unknown); restore/allow rows meaningless after it. Fix attempt 0 = diagnostics (journal + `guardian-diag.txt` artifact, commit a5be926). Re-run: run 48311914027 on a3f1f36 (images green: run 48309399867). New rows in 7ce3600 (real polkit prompt + screenshots) run next.
+- Gate C (UI/script wiring): mountain-security + mountain-protect use Guardian (ops quarantine/allowed/allow-path added), rollback MOUNTAIN_GUARDIAN=0, CI test tests/test-security-guardian.sh (fake Guardian). Old pieces NOT removed yet (after VM re-test). NEEDS-OPUS: final design review of the wiring (owner's /goal says decide alone; safest = old path stays as rollback).
+- Gate D: #3 #5 #7 #9 closed by decision + guard tests (docs/DECISIONS.md, tests/test-audit-closed.sh). #1 closes when Guardian VM rows pass.
+- Gate E: UI already Windows-11/glass in the image (screenshots docs/showcase); DESIGN.md reconciled with the QML radii. Blur cost needs the owner's laptop.
+- Gate F: no third-party rules ship (docs/RULES-LICENCES.md); signed update channel not built.
+- Gate G: scripts only (tests/perf), NOT-TESTED.
+- Gate H: done and read back with gh api (CodeQL default setup, secret scanning, Dependabot, ruleset 29105512). SLSA skipped (DECISIONS).
+- Gate I: docs/SHOWCASE.md draft written; final queue (Claude Security, finecomb, review-council) NOT started: only after Guardian VM rows pass.
+- BLOCKED / 2-failed-fix rule: Guardian scan sandbox. Fix attempts so far: 0 real fixes (1 diagnostics commit).
 
 ## Owner orders (earlier)
 Work autonomously, no questions, do everything; plan finished, implementation and tests present. No subagents. Tests: static locally; images and VM in GitHub Actions; never touch the real boot setup.
