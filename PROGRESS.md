@@ -3,7 +3,7 @@
 After /clear: read this file and docs/SKILLS-PLAYBOOK.md, then continue. Branch: `mountain-rework` (cut from v76-iso, 2026-12-09).
 
 ## Current step
-Phase 1 done (docs/AUDIT.md). Next: Phase 2 design + threat model: STOP, owner switches to Opus with /model.
+Phase 2 done on Sonnet (owner said continue, no Opus switch): docs/THREAT-MODEL.md, docs/adr/0001-0003, docs/MOUNTAIN-PLAN.md. Next: Phase 3 (P3-0 baselines first). GATE: no Guardian code (Phase 4) until the owner has read plan section 2.
 
 ## Checklist
 - [x] Branch `mountain-rework` created (never touch main, no force-push, no merge)
@@ -11,7 +11,7 @@ Phase 1 done (docs/AUDIT.md). Next: Phase 2 design + threat model: STOP, owner s
 - [x] PROGRESS.md created
 - [x] Phase 0 tools (see below)
 - [x] Phase 1 map + docs/AUDIT.md
-- [ ] Phase 2 design + docs/MOUNTAIN-PLAN.md (OPUS)
+- [x] Phase 2 design + docs/MOUNTAIN-PLAN.md (done on Sonnet by owner's choice; Opus review of plan section 2 still recommended)
 - [ ] Phase 3 fix top security problems
 - [ ] Phase 4 Guardian (design on OPUS first; final review on OPUS)
 - [ ] Phase 5 hardware
@@ -58,3 +58,12 @@ The branch started with uncommitted owner edits (README, V7.x-STATUS, docs/*, re
 
 ## Phase 1 result
 docs/AUDIT.md has the top 10 and what was NOT verified (systemd-analyze security, SELinux runtime, QML line by line). Biggest: #1 protection trust data lives in the user's home, #2 no sandboxing on root services.
+
+## Phase 2 decisions (2026-12-09)
+- One Guardian = one root daemon (Python stdlib), socket + SO_PEERCRED + polkit, root-owned state, YARA-X via `yr scan --ndjson --compiled-rules` in a sandboxed transient unit (ADR 0001-0003).
+- "ONE protection system" scope: file/app threats + persistence. Firewall and USB guard stay separate, only displayed.
+- Old user-owned allowlist/quarantine is NOT imported into Guardian (untrusted).
+- Audit #1 stays an accepted risk through Phase 3 (a stopgap would be thrown away); G1-G4 fix it.
+- If usage runs short: finish G1-G4 first.
+## Assumptions to confirm
+- Daemon idle RSS < 60 MB (to measure in G8). BlueBuild digest-pin syntax unverified (check with Context7 in P3-3). Windows-boot polkit `allow_active` is the owner's call (P3-7).
