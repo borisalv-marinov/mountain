@@ -1,4 +1,4 @@
-# Mountain: macOS-style dots on the right (Windows order: minimize, maximize, close); the glyph shows on hover.
+# macOS-style dots on the right (Windows order: minimize, maximize, close); the glyph shows on hover.
 [Windeco]
 ButtonShape=ShapeSmallCircle
 ButtonBackgroundColorsActive=AccentTrafficLights
