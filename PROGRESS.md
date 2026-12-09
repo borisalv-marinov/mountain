@@ -2,7 +2,12 @@
 
 After /clear: read this file, docs/SKILLS-PLAYBOOK.md, docs/MOUNTAIN-PLAN.md. Worktree: `C:\Users\marin\Desktop\mountain-rework`, branch `mountain-rework-2` (from origin/main 307c158, v7.8). The owner's own checkout `C:\Users\marin\Desktop\mountain` (branch v76-iso, stale, has the owner's uncommitted edits) is NOT used for work. Old branch `mountain-rework` and PR #43 are superseded (closed). Current PR: #44 (draft, base main). Never merge, never touch main, never force-push.
 
-## Owner orders (latest)
+## GATES (owner order 2026-12-09, strict order A-I; label every claim TESTED-IN-VM / TESTED-IN-CI / NOT-TESTED; no "done" without a log/screenshot; PR stays draft; no Auto-fix; at step C stop and tell the owner to run /model (Opus))
+- Gate A: PASSED, TESTED-IN-CI. Run 48296643117 (pull_request, sha 5643b06): Lint success (incl. 17 Guardian unit tests), both images built, `PASS: 51 phases` in both image logs (phase 51 = Guardian files, unit enabled, yara_x importable in the real image). Base digests recorded: bazzite:stable = sha256:c264498340..., bazzite-nvidia:stable = sha256:079ecff1e3.... Push run 48296637826: builds success, Test Image jobs were still running when checked.
+- Gate B: IN PROGRESS. vm-test dispatched on the branch with parts=security: run 48298744206.
+- Gates C-I: not started.
+
+## Owner orders (earlier)
 Work autonomously, no questions, do everything; plan finished, implementation and tests present. No subagents. Tests: static locally; images and VM in GitHub Actions; never touch the real boot setup.
 CLI: `C:\Users\marin\.local\bin\claude.exe` (not on PATH). Local Python with yara-x/pyyaml/shellcheck: the scratch venv `C:\Users\marin\AppData\Local\Temp\claude\s\006496727674\scratchpad\venv` (may be gone after a reboot; recreate with `python -m venv` + `pip install shellcheck-py yara-x==1.25.0 pyyaml`).
 Tool quirk: a hook ("LeakStop") sometimes blocks Bash calls that mix `git add -A` with other commands; use PowerShell for git commit/add, Bash for tests.
