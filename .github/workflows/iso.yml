@@ -134,17 +134,27 @@ jobs:
           mv output/bootiso/install.iso mountain.iso
           ls -lh mountain.iso
 
+      # audit #4: the checksum file is signed with the image key, so a changed ISO or a changed SHA256SUMS in the release is detectable
+      - name: Install cosign
+        if: env.REF == 'ghcr.io/borisalv-marinov/mountain:latest' && github.ref == 'refs/heads/main'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       # a GitHub release file is limited to 2 GiB and the ISO carries the whole OS, so it goes up in parts
       - name: Publish as a release named by date
         if: env.REF == 'ghcr.io/borisalv-marinov/mountain:latest' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+          COSIGN_PASSWORD: "" # the image key has no password (BlueBuild's own signing uses it the same way)
         run: |
           cd "$HOME/iso/rel"
           split -b 1900M -d -a 2 mountain.iso mountain.iso.part
           sha256sum mountain.iso > SHA256SUMS
+          cosign sign-blob --yes --key env://COSIGN_PRIVATE_KEY --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          # fail the release here, not for the user: the signature must verify with the public key in the repo
+          cosign verify-blob --key "$GITHUB_WORKSPACE/cosign.pub" --bundle SHA256SUMS.sigstore.json SHA256SUMS
           TAG="iso-$(date -u +%F)"
           gh release delete "$TAG" -y --cleanup-tag --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
-          gh release create "$TAG" mountain.iso.part* SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          gh release create "$TAG" mountain.iso.part* SHA256SUMS SHA256SUMS.sigstore.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Mountain installer ISO $(date -u +%F)" \
-            --notes "Download every mountain.iso.partNN, then: cat mountain.iso.part* > mountain.iso && sha256sum -c SHA256SUMS. Write mountain.iso to a USB stick. Tick Encrypt my data on the disk screen."
+            --notes "Download every mountain.iso.partNN, SHA256SUMS and SHA256SUMS.sigstore.json. Check: cosign verify-blob --key cosign.pub --bundle SHA256SUMS.sigstore.json SHA256SUMS (cosign.pub is in the repo), then cat mountain.iso.part* > mountain.iso && sha256sum -c SHA256SUMS. Write mountain.iso to a USB stick. Tick Encrypt my data on the disk screen."

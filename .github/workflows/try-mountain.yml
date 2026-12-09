@@ -50,6 +50,8 @@ jobs:
       - name: Install cloudflared
         run: |
           curl -fsSL -o cf.deb https://github.com/cloudflare/cloudflared/releases/download/2025.8.1/cloudflared-linux-amd64.deb
+          # audit #6: the package must match the digest GitHub published for release 2025.8.1 (changed bytes are refused)
+          echo "4cd11b5010c2bbf9aeb54bb9979a0376651a083bdb26091df354afa48f8b5e2c  cf.deb" | sha256sum -c -
           sudo dpkg -i cf.deb
           cloudflared --version
 
