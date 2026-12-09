@@ -1,5 +1,7 @@
 # Mountain audit, Phase 1 (2026-12-09, branch mountain-rework)
 
+**Re-based 2026-12-09:** the first pass ran on the stale `v76-iso` line. Everything here was re-checked on `origin/main` (307c158, v7.8: download gate, `mountain-gate`, `mountain-dns`). Findings 2-10 still hold, finding 1 is reshaped, and a more serious finding 0 was added.
+
 Scope: shell scripts, systemd units, polkit, SELinux, QML, BlueBuild recipes, CI, signing and updates.
 Method: shellcheck on all 78 shell scripts (stdin, CR stripped), manual reading of every unit, polkit file, libexec script that runs as root, all 5 workflows and the recipes. Graphify graph rebuilt (1182 nodes).
 **Not done / not verified:** `systemd-analyze security` and SELinux runtime state need a running Linux (VM or CI), so units were judged by reading, not scored. QML was only searched, not audited line by line. No script was executed.
@@ -7,6 +9,8 @@ Method: shellcheck on all 78 shell scripts (stdin, CR stripped), manual reading 
 Result in one line: the scripts are careful (shellcheck: 0 errors, 65 minor warnings, no quoting or injection bugs found; secrets scan clean; Actions are SHA-pinned; workflow permissions are minimal). The weak points are design, not typos.
 
 ## Top 10, most serious first
+
+**0. High: the download gate can be switched off by anything running as the user.** The gate (SELinux `mountain-gate.cil`, v7.7) denies execute on `mountain_download_t` files for every domain, but nothing denies *relabeling* them. "Trust" is just `chcon -t user_home_t` run as the user ([mountain-gate](../files/system/usr/libexec/mountain-gate), `trust()`). A script run through an interpreter (the documented gap: `bash x.sh`, `python x.py`, a macro) can run `chcon -t user_home_t ~/Downloads/payload` and un-gate the real payload: no click, no password. The gate stops a double-clicked program, not a malicious script. Fix: deny relabelfrom/relabelto on `mountain_download_t` for every domain except a dedicated trust domain, and make Trust a polkit-confirmed root action (Guardian G4). Policy cannot be tested on Windows; needs a VM run.
 
 | # | Severity | Finding | Where |
 |---|---|---|---|

@@ -1,12 +1,13 @@
 # Mountain rework plan (Phase 2, 2026-12-09)
 
-Inputs: [AUDIT.md](AUDIT.md), [THREAT-MODEL.md](THREAT-MODEL.md), ADRs [0001](adr/0001-guardian-privilege-and-language.md) [0002](adr/0002-detection-only-no-kernel-hooks.md) [0003](adr/0003-rules-signing-and-feeds.md). Branch `mountain-rework`; one PR per phase against `v76-iso` (main is 133 commits behind it).
-Drafted on Sonnet at the owner's instruction. **Gate:** no Guardian code (Phase 4) until the owner has read section 2; an Opus review of it is recommended, not forced.
+Inputs: [AUDIT.md](AUDIT.md), [THREAT-MODEL.md](THREAT-MODEL.md), ADRs [0001](adr/0001-guardian-privilege-and-language.md) [0002](adr/0002-detection-only-no-kernel-hooks.md) [0003](adr/0003-rules-signing-and-feeds.md). Branch `mountain-rework-2` (worktree `C:\Users\marin\Desktop\mountain-rework`), cut from `origin/main` 307c158 (v7.8). The first branch `mountain-rework` was cut from the stale `v76-iso` and is superseded. One PR per phase against `main` (never merged by me).
+Drafted on Sonnet at the owner's instruction; the owner then ordered autonomous execution, so the Guardian gate is lifted. An Opus review of section 2 is still recommended.
 
 ## 0. Reality check (changes to the original brief)
 - Mountain is a config layer on Bazzite: QML, shell, systemd, YAML. "Own OS" means own *behaviour and look*, not own kernel or drivers (matches goal 5).
 - "ONE unified protection system" is scoped to: one daemon, one policy decision point, one UI, one state store for **file/app threats and persistence**. Firewall and USB guard stay separate OS features (different jobs); Guardian only *shows* their state. Merging them into the engine would add code and no protection.
-- No pre-execution blocking, no kernel hooks (ADR 0002). The honest sell is: sandbox + SELinux + signed image stop first execution; Guardian detects, quarantines and alerts.
+- No custom kernel hooks (ADR 0002). The v7.7 SELinux download gate already holds downloaded programs in the kernel; Guardian does not replace it, it **owns the trust decision** (only Guardian may relabel a held file; see AUDIT #0) and adds scanning, persistence alerts and one UI. Sandbox + SELinux + signed image stop first execution; the gate holds downloads.
+- The existing owner design (memory: security-model) is kept: protection a program running as the user cannot switch off, low RAM, no stutter. fapolicyd, clamd on-access and eBPF tools were rejected by the owner and stay rejected.
 
 ## 1. Targets (each has a PASS/FAIL check, see section 4)
 | Goal | Measurable target |
@@ -67,7 +68,7 @@ End of phase: `engineering:tech-debt`, `requesting-code-review` inline, PR.
 | G1 | Daemon skeleton, socket, SO_PEERCRED, `guardian-ctl status`, unit with sandbox | `files/system/usr/libexec/mountain-guardian`, `.../mountain-guardian-ctl`, `.../system/mountain-guardian.service` | Python unit tests for the pure parts (`tests/guardian/`, run locally); VM test: socket answers, uid reported correctly, user cannot write `/var/lib/mountain-guardian` |
 | G2 | `identity.classify` | same package | Table-driven tests: image path, flatpak path, user path, symlink-out-of-flatpak, `..` |
 | G3 | `policy.decide` + `policy.toml` + Flatpak permission checks | `/usr/share/mountain-guardian/policy.toml` | Table tests: every (kind x identity x scan) row has a verdict; unknown -> `warn`; a fuzz-ish test of malformed policy files fails closed |
-| G4 | Quarantine, allowlist, polkit actions | `org.mountain.guardian.policy`, rules | VM: user cannot delete or edit quarantine/allowlist; restore needs admin; EICAR-like harmless test string quarantined |
+| G4 | Trust + quarantine: SELinux trust domain (only it may relabel `mountain_download_t`), root-owned allowlist and quarantine, polkit-confirmed Trust (fixes AUDIT #0 and #1) | `org.mountain.guardian.policy`, rules | VM: user cannot delete or edit quarantine/allowlist; restore needs admin; EICAR-like harmless test string quarantined |
 | G5 | YARA-X scanner unit, rules build step, optional ClamAV, cosign-verified bundle | recipe module + `files/scripts/guardian-rules.sh`, `files/system/usr/lib/systemd/system/mountain-guardian-scan@.service` | Own harmless test rule matches a test file; scanner unit cannot reach network (VM `curl` fails inside); tampered bundle refused; timeout -> `warn` |
 | G6 | UI: `SecurityPage.qml` switched to the ctl, notifier unit | `.../org.mountain.settings/contents/ui/SecurityPage.qml`, `mountain-guardian-notify` | `tests/check-qml-syntax.sh`; VM screenshot flow in `tests/vm/` |
 | G7 | Remove old pieces, migrate tests | delete `mountain-protect*`, scan parts of `mountain-security`, 3 virus-definitions units, update `tests/test-protect*.sh`, `tests/test-security-*.sh`, `vm-test.yml` blocks that grep `ap_unverified` | Whole existing suite green or replaced 1:1; nothing references deleted files (`grep`) |
