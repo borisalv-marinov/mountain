@@ -21,7 +21,8 @@ PrivateDevices=yes
 ProtectKernelTunables=yes
 ProtectKernelLogs=yes
 RestrictAddressFamilies=AF_UNIX
-MemoryMax=1600M # the scan fallback (YARA-X on one file) runs in this cgroup; the daemon itself stays far below 100 MB
+# the scan fallback (YARA-X on one file) runs in this cgroup; the daemon itself stays far below 100 MB
+MemoryMax=1600M
 
 [Install]
 WantedBy=multi-user.target

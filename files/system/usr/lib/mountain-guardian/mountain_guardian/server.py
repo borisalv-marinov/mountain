@@ -259,6 +259,7 @@ class _Handler(socketserver.StreamRequestHandler):
                     raise ValueError("object needed")
                 res = handle(req, creds, self.server.store)
             except Exception as e:
+                print("bad request: %r raw=%r" % (e, locals().get("line", b"")[:120]), file=sys.stderr, flush=True)  # the journal shows what arrived
                 res = {"ok": False, "error": "bad request: %s" % type(e).__name__}
             try:
                 self.wfile.write((json.dumps(res) + "\n").encode())
