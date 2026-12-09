@@ -50,10 +50,27 @@ def remove_as(uid, gid, path):
 
 
 LAST_SCAN_ERROR = ""
+LAST_SANDBOX = ""
+
+
+def _parse(r):
+    try:
+        res = json.loads(r.stdout.decode().strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        res = {}
+    if r.returncode == 0 and "hits" in res:
+        return res["hits"], ""
+    return None, ("rc=%d %s %s" % (r.returncode, res.get("error", ""), r.stderr.decode(errors="replace").strip()[-300:])).strip()
 
 
 def scan(data):
-    """list of rule names, [] = clean, None = could not scan (never 'clean')."""
+    """list of rule names, [] = clean, None = could not scan (never 'clean').
+    Preferred sandbox: a transient systemd unit (no network, read-only FS, own memory cap). The first VM run showed that
+    systemd-run is refused from inside this daemon's own sandbox ("Connection reset by peer"), so the fallback drops to the
+    unprivileged user nobody with hard resource limits (no new privileges, no network family but AF_UNIX: inherited from the unit).
+    LAST_SANDBOX says which one ran; both fail closed (None = warning)."""
+    global LAST_SCAN_ERROR, LAST_SANDBOX
+    LAST_SCAN_ERROR, LAST_SANDBOX = "", ""
     props = ["PrivateNetwork=yes", "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
              "DynamicUser=yes", "MemoryMax=1500M", "RuntimeMaxSec=90", "CapabilityBoundingSet=",
              "SystemCallFilter=@system-service", "SystemCallArchitectures=native", "LockPersonality=yes",
@@ -63,20 +80,27 @@ def scan(data):
     cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect"]
     for p in props:
         cmd += ["-p", p]
-    global LAST_SCAN_ERROR
-    LAST_SCAN_ERROR = ""
+    err = ""
     try:
-        r = subprocess.run(cmd + ["--", "/usr/bin/python3", "-I", "-c", code], input=data, capture_output=True, timeout=120)
-        try:
-            res = json.loads(r.stdout.decode().strip().splitlines()[-1])
-        except (ValueError, IndexError):
-            res = {}
-        if r.returncode == 0 and "hits" in res:
-            return res["hits"]
-        LAST_SCAN_ERROR = ("rc=%d %s %s" % (r.returncode, res.get("error", ""), r.stderr.decode(errors="replace").strip()[-300:])).strip()
+        hits, err = _parse(subprocess.run(cmd + ["--", "/usr/bin/python3", "-I", "-c", code], input=data, capture_output=True, timeout=120))
+        if hits is not None:
+            LAST_SANDBOX = "systemd-run"
+            return hits
     except Exception as e:
-        LAST_SCAN_ERROR = "%s: %s" % (type(e).__name__, e)
-    print("scan failed:", LAST_SCAN_ERROR, file=sys.stderr, flush=True)  # the journal shows why (the verdict is a warning, never clean)
+        err = "%s: %s" % (type(e).__name__, e)
+    print("scan: systemd-run sandbox unavailable (%s); using the unprivileged fallback" % err, file=sys.stderr, flush=True)
+    try:
+        lim = ["/usr/bin/prlimit", "--cpu=90", "--fsize=0", "--core=0", "--nofile=64", "--nproc=64", "--"]
+        hits, err2 = _parse(subprocess.run(lim + ["/usr/bin/python3", "-I", "-c", code], input=data, capture_output=True, timeout=120,
+                                           user=65534, group=65534, extra_groups=[], env={}))
+        if hits is not None:
+            LAST_SANDBOX = "uid-drop"
+            return hits
+        err += " | fallback: " + err2
+    except Exception as e:
+        err += " | fallback: %s: %s" % (type(e).__name__, e)
+    LAST_SCAN_ERROR = err
+    print("scan failed:", err, file=sys.stderr, flush=True)  # the journal shows why (the verdict is a warning, never clean)
     return None
 
 
@@ -126,6 +150,8 @@ def handle(req, creds, store, env=DEFAULT_ENV):
             if not env["remove_as"](uid, gid, path):  # kept in quarantine either way; say so
                 reason += " (stored, but the original could not be removed)"
         res = {"ok": True, "verdict": verdict, "reason": reason, "identity": ident, "id": digest}
+        if LAST_SANDBOX:
+            res["sandbox"] = LAST_SANDBOX
         if hits is None and LAST_SCAN_ERROR:
             res["detail"] = LAST_SCAN_ERROR
         return res
