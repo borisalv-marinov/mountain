@@ -1,0 +1,172 @@
+"""The daemon: a Unix socket, one JSON line in, one JSON line out. The caller is identified by SO_PEERCRED (the kernel's
+answer, not the request's). Files are read, written and removed AS the caller (subprocess user=uid), so a path the caller
+cannot touch cannot be used to make root touch it. Changes that weaken protection need polkit (org.mountain.guardian.change).
+"""
+import json
+import os
+import posixpath
+import socket
+import socketserver
+import struct
+import subprocess
+import sys
+
+from . import identity, policy
+from .store import Store, sha256
+
+SOCK = "/run/mountain-guardian/sock"  # RuntimeDirectory of the unit
+STATE = "/var/lib/mountain-guardian"
+LIB = "/usr/lib/mountain-guardian"
+RULES = "/usr/share/mountain-guardian/rules"
+ACTION = "org.mountain.guardian.change"
+MAX_REQ = 65536
+MAX_FILE = 100 * 1024 * 1024
+
+# runs as the caller (never as root): the kernel enforces what the caller may read, write or delete
+_READ = ("import os,stat,sys;f=os.open(sys.argv[1],os.O_RDONLY|os.O_NOFOLLOW);"
+         "assert stat.S_ISREG(os.fstat(f).st_mode);sys.stdout.buffer.write(os.read(f,int(sys.argv[2])+1))")
+_WRITE = ("import os,sys;f=os.open(sys.argv[1],os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600);"
+          "os.write(f,sys.stdin.buffer.read())")
+
+
+def _as(uid, gid, code, *args, data=None):
+    r = subprocess.run([sys.executable, "-I", "-c", code, *args], input=data, capture_output=True, timeout=60,
+                       user=uid, group=gid, extra_groups=[], env={})
+    return r.returncode == 0, r.stdout
+
+
+def read_as(uid, gid, path):
+    ok, out = _as(uid, gid, _READ, path, str(MAX_FILE))
+    return out if ok and len(out) <= MAX_FILE else None
+
+
+def write_as(uid, gid, path, data):
+    return _as(uid, gid, _WRITE, path, data=data)[0]
+
+
+def remove_as(uid, gid, path):
+    return subprocess.run(["/usr/bin/rm", "-f", "--", path], user=uid, group=gid, extra_groups=[],
+                          capture_output=True, timeout=30, env={}).returncode == 0
+
+
+def scan(data):
+    """list of rule names, [] = clean, None = could not scan (never 'clean')."""
+    props = ["PrivateNetwork=yes", "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
+             "DynamicUser=yes", "MemoryMax=1500M", "RuntimeMaxSec=90", "CapabilityBoundingSet=",
+             "SystemCallFilter=@system-service", "SystemCallArchitectures=native", "LockPersonality=yes",
+             "RestrictNamespaces=yes", "RestrictAddressFamilies=AF_UNIX"]
+    code = ("import sys;sys.path[:0]=[%r,%r];from mountain_guardian import scanner;sys.exit(scanner.main(['x',%r]))"
+            % (LIB, LIB + "/site", RULES))
+    cmd = ["systemd-run", "--wait", "--pipe", "--quiet", "--collect"]
+    for p in props:
+        cmd += ["-p", p]
+    try:
+        r = subprocess.run(cmd + ["--", "/usr/bin/python3", "-I", "-c", code], input=data, capture_output=True, timeout=120)
+        res = json.loads(r.stdout.decode().strip().splitlines()[-1])
+        return res["hits"] if r.returncode == 0 and "hits" in res else None
+    except Exception:
+        return None
+
+
+def authorize(pid, uid):
+    """polkit decides (may show a password prompt in the caller's session). start-time pins the process against pid reuse."""
+    try:
+        with open("/proc/%d/stat" % pid) as f:
+            start = f.read().rsplit(")", 1)[1].split()[19]
+        return subprocess.run(["pkcheck", "--action-id", ACTION, "--process", "%d,%s,%d" % (pid, start, uid),
+                               "--allow-user-interaction"], capture_output=True, timeout=300).returncode == 0
+    except Exception:
+        return False
+
+
+def homes():
+    import pwd  # Linux only: imported here so the pure logic still runs in tests on any OS
+    return [p.pw_dir for p in pwd.getpwall() if 1000 <= p.pw_uid < 60000]
+
+
+DEFAULT_ENV = dict(read_as=read_as, write_as=write_as, remove_as=remove_as, scan=scan, authorize=authorize, homes=homes)
+
+
+def handle(req, creds, store, env=DEFAULT_ENV):
+    """req: dict from the caller. creds: (pid, uid, gid) from the kernel. Returns a dict."""
+    pid, uid, gid = creds
+    op = req.get("op")
+    mine = None if uid == 0 else uid  # root sees everything
+    if op == "status":
+        return {"ok": True, "state": "running", "quarantined": len(store.list(mine))}
+    if op == "list":
+        return {"ok": True, "items": store.list(mine)}
+    if op == "scan":
+        path = req.get("path")
+        if not isinstance(path, str) or not posixpath.isabs(path):
+            return {"ok": False, "error": "absolute path needed"}
+        data = env["read_as"](uid, gid, path)
+        if data is None:
+            return {"ok": False, "error": "cannot read (missing, not yours, not a regular file, or too large)"}
+        ident = identity.classify(path, env["homes"]())
+        digest = sha256(data)
+        hits = env["scan"](data)
+        verdict, reason = policy.decide("file_new", ident, hits, store.allowed(digest))
+        if verdict == "quarantine":
+            if len(store.list(mine)) >= 500:  # one account cannot fill the disk through the quarantine
+                return {"ok": False, "error": "quarantine is full: delete items first"}
+            store.quarantine(data, uid, path, reason)
+            if not env["remove_as"](uid, gid, path):  # kept in quarantine either way; say so
+                reason += " (stored, but the original could not be removed)"
+        return {"ok": True, "verdict": verdict, "reason": reason, "identity": ident, "id": digest}
+    if op == "delete":
+        return {"ok": store.delete(str(req.get("id")), mine)}
+    if op in ("allow", "restore"):
+        item = store.get(str(req.get("id")), mine)
+        if item is None:
+            return {"ok": False, "error": "no such item"}
+        if not env["authorize"](pid, uid):
+            return {"ok": False, "error": "not authorized"}
+        data, meta = item
+        digest = str(req["id"])
+        if op == "restore" and uid != meta["uid"]:
+            return {"ok": False, "error": "only the owner can restore it"}
+        store.allow(digest)  # content the user trusted is not quarantined again
+        if op == "restore":
+            target = meta["path"]
+            if not env["write_as"](uid, gid, target, data):
+                target += ".restored"  # the original name is taken
+                if not env["write_as"](uid, gid, target, data):
+                    return {"ok": False, "error": "could not write the file back"}
+            store.delete(digest, None)
+            return {"ok": True, "restored": target}
+        return {"ok": True}
+    return {"ok": False, "error": "unknown op"}
+
+
+class _Handler(socketserver.StreamRequestHandler):
+    def handle(self):
+        try:
+            creds = struct.unpack("3i", self.request.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+            self.request.settimeout(5)
+            line = self.rfile.readline(MAX_REQ + 1)
+            self.request.settimeout(None)
+            if len(line) > MAX_REQ:
+                raise ValueError("request too large")
+            req = json.loads(line)
+            if not isinstance(req, dict):
+                raise ValueError("object needed")
+            res = handle(req, creds, self.server.store)
+        except Exception as e:
+            res = {"ok": False, "error": "bad request: %s" % type(e).__name__}
+        self.wfile.write((json.dumps(res) + "\n").encode())
+
+
+def serve(sock=SOCK, state=STATE):
+    class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):  # defined here: Unix sockets are Linux-only
+        daemon_threads = True
+
+    if os.path.exists(sock):
+        os.unlink(sock)
+    old = os.umask(0o111)  # socket mode 0666: any local user may ask; what they may DO is decided per caller
+    try:
+        srv = Server(sock, _Handler)
+    finally:
+        os.umask(old)
+    srv.store = Store(state)
+    srv.serve_forever()

@@ -47,6 +47,10 @@ jobs:
         run: bash tests/test-unit-hardening.sh
       - name: Shellcheck (errors only)
         run: bash tests/test-shellcheck.sh
+      - name: Test Guardian (policy, identity, quarantine store, scanner, request handling)
+        run: |
+          pip install --quiet yara-x==1.25.0
+          python3 -W error::ResourceWarning -m unittest discover -s tests/guardian
       - name: Test App permissions helper
         run: bash tests/test-app-permissions.sh
       - name: Test Accessibility helper

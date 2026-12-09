@@ -1469,6 +1469,19 @@ jobs:
           R "$LT dbus-send --session --type=method_call --dest=org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification uint32:\$(cat /run/user/$LU/mountain-gate.id)" || true
           chk "gate: Trust (virus scan first) lets it run" 0 "{ $LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?'); } 2>&1 | paste -sd' ' -" 'trust=ok.*rc=0'
           chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
+          # rework: Guardian (root daemon, root-owned quarantine, scan in a sandbox, polkit for changes). Harmless self-test marker only.
+          GDID=$(printf 'MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e' | sha256sum | cut -d' ' -f1)
+          chk "guardian: service running" 1 "systemctl is-active mountain-guardian" '^active$'
+          chk "guardian: answers over its socket" 1 "$LT /usr/libexec/mountain-guardian-ctl status" '"ok": true'
+          chk "guardian: scan quarantines the self-test file and removes it" 1 "{ $(TL 'printf MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e > ~/Projects/gd-test; /usr/libexec/mountain-guardian-ctl scan $HOME/Projects/gd-test; ls ~/Projects/gd-test 2>&1'); } 2>&1 | paste -sd' ' -" '"verdict": "quarantine".*No such file'
+          chk "guardian: the user's programs cannot read or write the quarantine" 1 "$LT sh -c 'ls /var/lib/mountain-guardian/quarantine; touch /var/lib/mountain-guardian/allowlist' 2>&1 | paste -sd' ' -" 'Permission denied.*Permission denied'
+          chk "guardian: the item is listed for its owner" 1 "$LT /usr/libexec/mountain-guardian-ctl list" "$GDID"
+          chk "guardian: restoring needs the admin password (no agent here: refused)" 1 "$LT /usr/libexec/mountain-guardian-ctl restore $GDID" 'not authorized'
+          chk "guardian: allowing needs the admin password too" 1 "$LT /usr/libexec/mountain-guardian-ctl allow $GDID" 'not authorized'
+          chk "guardian: a refused request left it quarantined" 1 "$LT /usr/libexec/mountain-guardian-ctl list" "$GDID"
+          chk "guardian: the scan helper has no network" 0 "systemd-run --wait --pipe --quiet --collect -p PrivateNetwork=yes -p NoNewPrivileges=yes -- curl -sS -m 5 https://example.com 2>&1 | head -2 | paste -sd' ' -" 'resolve|unreachable|connect'
+          chk "guardian: hardening scores of the root services" 2 "systemd-analyze security --no-pager 2>/dev/null | grep -E 'mountain-' | awk '{print \$1, \$(NF-2), \$(NF-1)}' | paste -sd';' -" 'mountain'
+          R "$LT /usr/libexec/mountain-guardian-ctl delete $GDID" || true
           R "pkill -u looktest -f 'mountain-gate blocked'; rm -rf ~looktest/mt-gate-moved ~looktest/Downloads/mt-gate-msg ~looktest/Downloads/MtGame ~looktest/Downloads/mt-gate-lib.so" || true
           # v7.8 spike (#85, INFO): does Wine run a downloaded .exe past the gate? When mapping the file is refused, Wine falls back
           # to reading it into memory. Control: the same .exe from Projects. Also logs the labels of the folders Wine runners live in

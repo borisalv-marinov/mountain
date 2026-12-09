@@ -1,0 +1,32 @@
+#!/usr/bin/python3 -I
+# Ask the Guardian daemon. One JSON line out, exit 0 when ok.
+#   mountain-guardian-ctl status | list | scan PATH | allow ID | restore ID | delete ID
+import json
+import socket
+import sys
+
+OPS = {"status": 0, "list": 0, "scan": 1, "allow": 1, "restore": 1, "delete": 1}
+KEY = {"scan": "path", "allow": "id", "restore": "id", "delete": "id"}
+
+
+def ask(req, sock="/run/mountain-guardian/sock"):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(300)  # a polkit password prompt may be open
+    s.connect(sock)
+    s.sendall((json.dumps(req) + "\n").encode())
+    return json.loads(s.makefile().readline())
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a or a[0] not in OPS or len(a) - 1 != OPS[a[0]]:
+        sys.exit("usage: mountain-guardian-ctl status|list|scan PATH|allow ID|restore ID|delete ID")
+    req = {"op": a[0]}
+    if OPS[a[0]]:
+        req[KEY[a[0]]] = a[1]
+    try:
+        res = ask(req)
+    except OSError as e:
+        res = {"ok": False, "error": "Guardian is not running (%s)" % e.strerror}
+    print(json.dumps(res))
+    sys.exit(0 if res.get("ok") else 1)

@@ -1436,6 +1436,26 @@ check_phase50() { # v7.8 web protection: dangerous sites blocked for every app (
   fi
 }
 
+check_phase51() { # rework: Guardian (root-owned quarantine, one scan/decision point, YARA-X in a sandboxed helper)
+  local X=${MOUNTAIN_ROOT:-}
+  python3 -I -c 'import ast,sys; [ast.parse(open(f, encoding="utf-8").read()) for f in sys.argv[1:]]' \
+    $X/usr/lib/mountain-guardian/mountain_guardian/*.py $X/usr/libexec/mountain-guardian $X/usr/libexec/mountain-guardian-ctl || fail "Guardian does not parse"
+  assert_grep '^ExecStart=/usr/libexec/mountain-guardian$' $X/usr/lib/systemd/system/mountain-guardian.service
+  assert_grep '^CapabilityBoundingSet=CAP_SETUID CAP_SETGID$' $X/usr/lib/systemd/system/mountain-guardian.service
+  assert_grep 'org.mountain.guardian.change' $X/usr/share/polkit-1/actions/org.mountain.guardian.policy
+  assert_grep '<allow_any>auth_admin</allow_any>' $X/usr/share/polkit-1/actions/org.mountain.guardian.policy
+  assert_file $X/usr/share/mountain-guardian/rules/00-mountain-test.yar
+  assert_grep 'hash=sha256:' $X/usr/share/mountain-guardian/requirements.txt # YARA-X comes with a pinned hash
+  if [[ -z $X ]]; then
+    for f in /usr/libexec/mountain-guardian /usr/libexec/mountain-guardian-ctl; do [[ -x $f ]] || fail "$f not executable"; done
+    python3 -I -c "import sys; sys.path.insert(0, '/usr/lib/mountain-guardian/site'); import yara_x" || fail "YARA-X not importable"
+    [[ $(systemctl is-enabled mountain-guardian.service 2>/dev/null) == enabled ]] || fail "mountain-guardian.service not enabled"
+  else
+    assert_grep '^        - mountain-guardian.service' recipes/common.yml
+    assert_grep '^      - guardian.sh' recipes/common.yml
+  fi
+}
+
 phases=$(declare -F | awk '{print $3}' | grep -E '^check_phase[0-9]+$' | sort -V)
 [[ -n $phases ]] || fail "no check_phase functions found"
 for fn in $phases; do "$fn"; done
