@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck at error level over every tracked shell script (by extension or shebang). Warnings are left alone
+# Runs shellcheck at error level over every tracked shell script (by extension or shebang). Warnings are left alone
 # (audit: 0 errors today; this keeps it at 0). Skipped when shellcheck is not installed (ubuntu runners have it).
 cd "$(dirname "$0")/.." || exit 1
 command -v shellcheck >/dev/null || { echo "skip: shellcheck not installed"; exit 0; }

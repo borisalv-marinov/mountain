@@ -47,6 +47,8 @@ jobs:
         run: bash tests/test-unit-hardening.sh
       - name: Shellcheck (errors only)
         run: bash tests/test-shellcheck.sh
+      - name: Test design tokens are consistent
+        run: bash tests/test-design-tokens.sh
       - name: Test Guardian (policy, identity, quarantine store, scanner, request handling)
         run: |
           pip install --quiet yara-x==1.25.0

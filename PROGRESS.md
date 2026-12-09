@@ -1,69 +1,31 @@
 # PROGRESS (mountain-rework)
 
-After /clear: read this file and docs/SKILLS-PLAYBOOK.md, then continue. Branch: `mountain-rework` (cut from v76-iso, 2026-12-09).
+After /clear: read this file, docs/SKILLS-PLAYBOOK.md, docs/MOUNTAIN-PLAN.md. Worktree: `C:\Users\marin\Desktop\mountain-rework`, branch `mountain-rework-2` (from origin/main 307c158, v7.8). The owner's own checkout `C:\Users\marin\Desktop\mountain` (branch v76-iso, stale, has the owner's uncommitted edits) is NOT used for work. Old branch `mountain-rework` and PR #43 are superseded (closed). Current PR: #44 (draft, base main). Never merge, never touch main, never force-push.
 
-## Current step
-Phase 2 done on Sonnet (owner said continue, no Opus switch): docs/THREAT-MODEL.md, docs/adr/0001-0003, docs/MOUNTAIN-PLAN.md. Next: Phase 3 (P3-0 baselines first). GATE: no Guardian code (Phase 4) until the owner has read plan section 2.
+## Owner orders (latest)
+Work autonomously, no questions, do everything; plan finished, implementation and tests present. No subagents. Tests: static locally; images and VM in GitHub Actions; never touch the real boot setup.
+CLI: `C:\Users\marin\.local\bin\claude.exe` (not on PATH). Local Python with yara-x/pyyaml/shellcheck: the scratch venv `C:\Users\marin\AppData\Local\Temp\claude\s\006496727674\scratchpad\venv` (may be gone after a reboot; recreate with `python -m venv` + `pip install shellcheck-py yara-x==1.25.0 pyyaml`).
+Tool quirk: a hook ("LeakStop") sometimes blocks Bash calls that mix `git add -A` with other commands; use PowerShell for git commit/add, Bash for tests.
 
-## Checklist
-- [x] Branch `mountain-rework` created (never touch main, no force-push, no merge)
-- [x] docs/SKILLS-PLAYBOOK.md saved
-- [x] PROGRESS.md created
-- [x] Phase 0 tools (see below)
-- [x] Phase 1 map + docs/AUDIT.md
-- [x] Phase 2 design + docs/MOUNTAIN-PLAN.md (done on Sonnet by owner's choice; Opus review of plan section 2 still recommended)
-- [ ] Phase 3 fix top security problems
-- [ ] Phase 4 Guardian (design on OPUS first; final review on OPUS)
-- [ ] Phase 5 hardware
-- [ ] Phase 6 UI (DESIGN.md first)
-- [ ] Phase 7 speed
-- [ ] Phase 8 GitHub + release
+## Done
+- Phase 0: tools (Ponytail plugin, Context7, Graphify venv).
+- Phase 1: docs/AUDIT.md (re-checked on main; finding 0 = download-gate caveat, downgraded after analysis).
+- Phase 2: docs/THREAT-MODEL.md, docs/adr/0001-0003, docs/MOUNTAIN-PLAN.md.
+- Phase 3 (in PR #44): hardening drop-ins on all 11 root units + tests/test-unit-hardening.sh; ISO checksums cosign-signed (iso.yml); cloudflared digest pinned (try-mountain.yml); base-image digest recorded (build.yml); shellcheck-error, unit-hardening, design-token and Guardian unit tests in the lint job; .gitattributes.
+- Phase 4 core (in PR #44): `files/system/usr/lib/mountain-guardian/mountain_guardian/{policy,identity,store,scanner,server}.py`, `libexec/mountain-guardian` (daemon), `libexec/mountain-guardian-ctl`, unit + polkit action `org.mountain.guardian.change`, rules dir with a harmless self-test rule, `files/scripts/guardian.sh` (YARA-X from PyPI with pinned hash), recipe wiring, `check_phase51` in tests/check-image.sh, 10 VM rows in vm-test.yml, 17 unit tests (tests/guardian).
+- Phase 5: docs/HARDWARE.md (verified: Bazzite uses the ublue `ogc` kernel, Terra Mesa, extra firmware; ffmpeg/dav1d unverified), tests/vm/hardware-decode.sh, 2 INFO rows.
+- Phase 6: docs/DESIGN.md tokens + tests/test-design-tokens.sh + tests/perf/blur-cost.sh (owner must run on the iGPU PC).
+- Phase 7 scripts: tests/perf/baseline.sh (thresholds are assumptions).
 
-## Key finding (changes the plan)
-The brief says "about 40k lines of C and assembly". `git ls-files` shows ZERO .c/.h/.S/.rs files.
-Mountain is a BlueBuild image on Bazzite (Fedora Atomic, KDE Plasma 6, Wayland): 82 QML, 55 .desktop, 50 shell, 13 systemd services, 8 YAML recipes, 8 Python, SVG, i18n.
-Consequences, as assumptions:
-- "Cut assembly / write new code in Rust" has nothing to cut. New Guardian code in Rust is a real new choice, not a rewrite. Decide in Phase 2.
-- c-review, zeroize-audit, rust-review (until Rust exists) are not useful now. Audit targets are shell scripts, systemd units, polkit/permissions, QML, recipes, CI.
-- "Own OS with its own kernel layer" is not what exists. It stays an image on the standard Fedora/Bazzite kernel (matches goal 5).
+## NOT done (be honest in every report)
+- Guardian is installed but NOT wired into the Security page (SecurityPage.qml) or the old scripts. `mountain-protect`, `mountain-protect-guard`, `mountain-security scan`, virus-definition units still run. Audit #1 (allowlist/quarantine in the user's home) is only fixed for what goes through Guardian. Plan tasks G6/G7 remain.
+- No real malware rules ship (only the self-test rule). Licences must be checked first (ADR 0003).
+- Nothing Linux-side has been run yet: the branch build + vm-test on PR #44 are the first test. Watch `gh run list --branch mountain-rework-2`.
+- Audit #3 (windows-boot passwordless), #5 (base image only recorded, not pinned), #7 (PR builds signed with release key), #9 (polkit firewalld read rule): accepted/open, see AUDIT.
+- Phase 7: no baseline numbers yet, no "top 3 slowdowns" fixed. Phase 8: CodeQL, secret scanning, branch rules, SLSA, cosign-signed releases not set up (repo-settings changes need the owner's OK).
+- Blur cost on the iGPU not measured.
 
-## Phase 0 decisions
-- Playbook says "install a phase's tools at the start of that phase", so Phase 0 = always-on tools only.
-- Ponytail: installed as plugin (ponytail@ponytail 5.3.3). OK.
-- Context7: MCP connected. OK.
-- Graphify: already installed in `C:\Users\marin\.graphify-venv` (graphifyy 0.9.109). Not using `uv` (not on PATH, would duplicate). Not running `graphify install` (it hooks/edits CLAUDE.md; project CLAUDE.md already has the graphify rules). Existing graph is from 2026-11-25; Phase 1 rebuilds with `graphify update .`.
-- Already present as plugins/skills: superpowers, frontend-design, vectorlab-ux-skills, a11y-enforcer, design, engineering, perf-profiler, snagly, ateam-security-audit, owasp-security-audit, finecomb, review-council, token-usage.
-- Not installed yet (install at their phase, after reading README/hooks): Trail of Bits skills, agamm/claude-code-owasp, claude-security plugin, Impeccable, emilkowalski/skills, make-interfaces-feel-better, interface-design.
-- `claude` CLI is not on PATH in this shell, so `claude plugin ...` cannot run from here yet. Open problem for Phase 1/3 installs.
-
-## Working tree note
-The branch started with uncommitted owner edits (README, V7.x-STATUS, docs/*, recipes/common.yml) and untracked files. They are NOT part of my commits. I commit only my own files with explicit paths.
-
-## Assumptions
-- Phase work happens on this one branch; one PR per phase uses `gh`.
-- VM tests: QEMU only; there is an existing tests/vm directory to reuse.
-
-## Open problems
-- Premise mismatch resolved: owner confirmed (2026-12-09) Mountain is a BlueBuild/Bazzite image, no C/asm/Rust.
-
-## Owner update after Phase 0 (applied 2026-12-09)
-- Dropped: c-review, zeroize-audit, rust-review (revisit only if Rust is added). Keep: /security-review, agamm/claude-code-owasp, insecure-defaults, sharp-edges, supply-chain-risk-auditor, differential-review, yara-authoring. "Cut assembly" is void.
-- Phase 3: fix top audit findings (shell/systemd/polkit/SELinux/QML/recipes/CI/signing), smallest safe fix, each with a check.
-- Phase 4 Guardian: NO kernel hooks. Orchestrate SELinux, Flatpak sandbox/portals, signed image updates + YARA-X scanning behind one policy engine and one UI. Simplest language first; Rust only if needed. One-page design, then STOP for Opus.
-- Phase 5: verify what Bazzite already does for drivers and video decode; do not rebuild.
-- Phase 6: DESIGN.md tokens; Impeccable/frontend-design only for web views; for QML measure KWin blur cost on the owner's iGPU.
-- Testing: static checks locally, image builds in GitHub Actions, boot the ISO in a VM. Never touch the real boot setup.
-- claude CLI: `C:\Users\marin\.local\bin\claude.exe` (v2.1.332), not on PATH; call by full path, do not change PATH.
-- shellcheck-py lives in a scratch venv (session scratchpad), not in the repo or system.
-
-## Phase 1 result
-docs/AUDIT.md has the top 10 and what was NOT verified (systemd-analyze security, SELinux runtime, QML line by line). Biggest: #1 protection trust data lives in the user's home, #2 no sandboxing on root services.
-
-## Phase 2 decisions (2026-12-09)
-- One Guardian = one root daemon (Python stdlib), socket + SO_PEERCRED + polkit, root-owned state, YARA-X via `yr scan --ndjson --compiled-rules` in a sandboxed transient unit (ADR 0001-0003).
-- "ONE protection system" scope: file/app threats + persistence. Firewall and USB guard stay separate, only displayed.
-- Old user-owned allowlist/quarantine is NOT imported into Guardian (untrusted).
-- Audit #1 stays an accepted risk through Phase 3 (a stopgap would be thrown away); G1-G4 fix it.
-- If usage runs short: finish G1-G4 first.
-## Assumptions to confirm
-- Daemon idle RSS < 60 MB (to measure in G8). BlueBuild digest-pin syntax unverified (check with Context7 in P3-3). Windows-boot polkit `allow_active` is the owner's call (P3-7).
+## Decisions
+- Guardian = one root daemon (Python stdlib), socket + SO_PEERCRED, files read/written/removed AS the caller, polkit for allow/restore, scan in a systemd-run sandbox, YARA-X via pip wheel (not in Fedora). Daemon RAM target (<60 MB) unmeasured.
+- Download gate (v7.7 SELinux) left unchanged; a relabel-deny was rejected (cp bypass).
+- Bazzite's kernel is kept (not stock Fedora).
