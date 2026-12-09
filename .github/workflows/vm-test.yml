@@ -303,6 +303,7 @@ jobs:
           SESS=$(R "ls /usr/share/wayland-sessions | grep -i plasma | head -1")
           echo "session file: $SESS"
           LT='sudo -u looktest env XDG_RUNTIME_DIR=/run/user/$(id -u looktest) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u looktest)/bus'
+          QLIST="$LT /usr/libexec/mountain-security quarantine-list" # the quarantine now lives in Guardian (root-owned): its list, names are name~id
           TL() { printf 'sudo -u looktest -i bash -c %q' "$1"; } # wrap a command to run as looktest
           Q() { sudo socat - UNIX-CONNECT:/tmp/qmon; }
           mkdir -p shots; SN=0
@@ -1244,7 +1245,10 @@ jobs:
             R "printf '44d88612fea8a8f36de82e1278abb02f:68:Eicar-Test-Signature\n' > /var/lib/clamav/mountain-test.hdb"
             SCAN=$(R "timeout 600 $LT systemd-run --user --wait --pipe --collect /usr/libexec/mountain-security scan /home/looktest/Downloads" 2>&1); echo "$SCAN" >> scan-log.txt
           fi
-          chk "virus scan finds the test file and quarantines it" 0 "test ! -e ~looktest/Downloads/eicar.com && ls ~looktest/.local/share/mountain/quarantine | grep -q eicar && echo quarantined" '^quarantined$'
+          # Guardian asks polkit for restore/allow. These older rows test the flows, not the prompt: a TEST-ONLY rule lets looktest through
+          # (removed again before the Guardian rows that check the refusal and the real prompt).
+          R "mkdir -p /etc/polkit-1/rules.d && echo 'polkit.addRule(function(a, s) { if (a.id == \"org.mountain.guardian.change\" && s.user == \"looktest\") return polkit.Result.YES; });' > /etc/polkit-1/rules.d/99-vmtest-guardian.rules"
+          chk "virus scan finds the test file and quarantines it" 0 "test ! -e ~looktest/Downloads/eicar.com && $QLIST | grep -q eicar && echo quarantined" '^quarantined$'
           chk "virus scan cost (RAM peak, CPU)" 2 "echo '$(grep -E 'Memory peak|CPU time|runtime' <<<"$SCAN" | tr "\n'" '  ')'" '.'
           chk "Update definitions downloads them (as the user, no password)" 0 "timeout 300 $LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-security update >/dev/null 2>&1; $LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-security status | grep '^av_defs='" '^av_defs=[^n]'
           chk "nothing scans or downloads in the background" 0 "pgrep -l -x 'clamd|freshclam|clamscan|clamonacc' || echo none" '^none$'
@@ -1252,11 +1256,11 @@ jobs:
           chk "Active Protection is on" 0 "$LT systemctl --user is-active mountain-protect.service" '^active$'
           R "$(TL 'echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > ~/Downloads/new-download.com')"
           for _ in $(seq 40); do R "test -e ~looktest/Downloads/new-download.com" || break; sleep 3; done
-          chk "a new download with a threat is quarantined automatically" 0 "test ! -e ~looktest/Downloads/new-download.com && ls ~looktest/.local/share/mountain/quarantine | grep -q new-download && echo quarantined" '^quarantined$'
+          chk "a new download with a threat is quarantined automatically" 0 "test ! -e ~looktest/Downloads/new-download.com && $QLIST | grep -q new-download && echo quarantined" '^quarantined$'
           PAOFF
           R "$(TL 'echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > ~/Documents/right-click.com')"
           chk "right-click Scan with Mountain Security" 0 "timeout 600 $LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-security scan-notify /home/looktest/Documents/right-click.com" 'av_result=found'
-          chk "quarantine restore" 0 "$LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-security quarantine-restore eicar.com && test -e ~looktest/Downloads/eicar.com && echo restored" '^restored$'
+          chk "quarantine restore" 0 "n=\$($QLIST | grep '^eicar.com~' | head -1); $LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-security quarantine-restore \"\$n\" && test -e ~looktest/Downloads/eicar.com && echo restored" '^restored$'
           R "rm -f ~looktest/Downloads/eicar.com"
           chk "Protection history lists the quarantine and the restore" 0 "f=~looktest/.local/share/mountain/scan-history; grep -q 'Threat quarantined: eicar' \$f && grep -qF 'Allowed (restored from quarantine): eicar.com' \$f && echo both" '^both$'
           R "rm -f ~looktest/.local/share/mountain/protect/allowed" # the restore allowed the test file's content; the next checks reuse it
@@ -1264,16 +1268,16 @@ jobs:
           PA on; sleep 3
           # Active Protection: /tmp, a USB drive, an attachment-like path; unverified scripts and autostart entries; its cost
           R "$(TL 'echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > /tmp/apa-tmp.com')"; apwait /tmp/apa-tmp.com
-          chk "Active Protection: a threat in /tmp is caught" 0 "test ! -e /tmp/apa-tmp.com && ls ~looktest/.local/share/mountain/quarantine | grep -q apa-tmp && echo caught" '^caught$'
+          chk "Active Protection: a threat in /tmp is caught" 0 "test ! -e /tmp/apa-tmp.com && $QLIST | grep -q apa-tmp && echo caught" '^caught$'
           R "truncate -s 64M /root/usb.img && mkfs.vfat -n USBTEST /root/usb.img >/dev/null && mkdir -p /run/media/looktest/USBTEST && mount -o loop,uid=\$(id -u looktest) /root/usb.img /run/media/looktest/USBTEST"
           R "mount | grep -q USBTEST || mount -o loop,uid=\$(id -u looktest) /root/usb.img /run/media/looktest/USBTEST"; sleep 3
           for _ in $(seq 15); do R "$LT journalctl --user -u mountain-protect --no-pager | grep -q 'drive: /run/media/looktest/USBTEST'" && break; sleep 2; done
           R "$(TL 'echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > /run/media/looktest/USBTEST/game-crack.com')"; apwait /run/media/looktest/USBTEST/game-crack.com
-          chk "Active Protection: a threat on a USB drive is caught" 0 "test ! -e /run/media/looktest/USBTEST/game-crack.com && ls ~looktest/.local/share/mountain/quarantine | grep -q game-crack && echo caught" '^caught$'
+          chk "Active Protection: a threat on a USB drive is caught" 0 "test ! -e /run/media/looktest/USBTEST/game-crack.com && $QLIST | grep -q game-crack && echo caught" '^caught$'
           R "$LT journalctl --user -u mountain-protect -n 40 --no-pager; findmnt /run/media/looktest/USBTEST; ls -la /run/media/looktest/USBTEST" > protect-usb-log.txt 2>&1
           R "umount /run/media/looktest/USBTEST; rm -f /root/usb.img"
           R "$(TL 'mkdir -p ~/Downloads/attachments; echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d > ~/Downloads/attachments/invoice.pdf.com')"; apwait /home/looktest/Downloads/attachments/invoice.pdf.com
-          chk "Active Protection: an email-attachment-like threat is caught" 0 "test ! -e ~looktest/Downloads/attachments/invoice.pdf.com && ls ~looktest/.local/share/mountain/quarantine | grep -q invoice && echo caught" '^caught$'
+          chk "Active Protection: an email-attachment-like threat is caught" 0 "test ! -e ~looktest/Downloads/attachments/invoice.pdf.com && $QLIST | grep -q invoice && echo caught" '^caught$'
           R "$(TL 'printf "#!/bin/sh\necho installing\n" > ~/Downloads/install.sh; printf "[Desktop Entry]\nType=Application\nName=Updater\nExec=sh -c true\n" > ~/.config/autostart/updater.desktop')"; sleep 15
           AP=$(R "$LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-protect status")
           chk "Active Protection: an unsigned script is flagged unverified" 0 "echo '$(grep -c 'ap_unverified=.*install.sh|program or script' <<<"$AP")'" '^1$'
@@ -1286,7 +1290,7 @@ jobs:
           chk "Active Protection: a .bashrc change is flagged (persistence)" 0 "echo '$(grep -c 'ap_unverified=.*/\.bashrc|starts at sign-in' <<<"$AP")'" '^1$'
           chk "Active Protection: no shipped launcher is listed unverified" 0 "$LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-protect status | grep '^ap_unverified=' | grep -cE 'Recycle Bin|Claude Code|Terminal.desktop' || true" '^0$'
           chk "Active Protection: a link into autostart is flagged, not followed" 0 "echo '$(grep -c 'ap_unverified=.*/apa-link\.desktop|link that starts at sign-in' <<<"$AP")'" '^1$'
-          chk "Active Protection: a threat in a folder moved to the Desktop is caught" 0 "test ! -e ~looktest/Desktop/apa-stage/apa-dir.com && ls ~looktest/.local/share/mountain/quarantine | grep -q apa-dir && echo caught" '^caught$'
+          chk "Active Protection: a threat in a folder moved to the Desktop is caught" 0 "test ! -e ~looktest/Desktop/apa-stage/apa-dir.com && $QLIST | grep -q apa-dir && echo caught" '^caught$'
           R "rm -rf ~looktest/Desktop/apa-stage ~looktest/.config/systemd/user/apa-cfg.service ~looktest/.local/share/systemd/user/apa-data.service ~looktest/.config/autostart/apa-link.desktop"
           # v7.3 audit: big files, scan limits, ctime in the cache key, more sign-in files, a clean kill restarts, a program renamed .jpg, encrypted archives
           R "$(TL 'truncate -s 2100M ~/Downloads/apa-big.mkv; mkdir -p ~/.config/autostart-scripts; printf "#!/bin/sh\ntrue\n" > ~/.config/autostart-scripts/apa-as.sh; cp /usr/bin/true ~/Documents/a.jpg;')"
@@ -1301,14 +1305,14 @@ jobs:
           AP=$(R "$LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-protect status")
           chk "Active Protection: a 2.1 GB non-archive in Downloads is listed too large to scan" 0 "echo '$(grep -c 'ap_unverified=.*apa-big.mkv|too large to scan' <<<"$AP")'" '^1$'
           R "rm -f ~looktest/Downloads/apa-big.mkv" # the 2.1 GB file must not sit on the small test disk while later rows run
-          chk "Active Protection: EICAR after 500 MB inside a zip is caught (past the old 400 MB limit)" 0 "test ! -e ~looktest/Downloads/apa-150.zip && ls ~looktest/.local/share/mountain/quarantine | grep -q apa-150 && echo caught" '^caught$'
-          chk "Active Protection: a same-size swap with the old mtime is caught" 0 "test ! -e ~looktest/Downloads/apa-swap.com && ls ~looktest/.local/share/mountain/quarantine | grep -q apa-swap && echo caught" '^caught$'
+          chk "Active Protection: EICAR after 500 MB inside a zip is caught (past the old 400 MB limit)" 0 "test ! -e ~looktest/Downloads/apa-150.zip && $QLIST | grep -q apa-150 && echo caught" '^caught$'
+          chk "Active Protection: a same-size swap with the old mtime is caught" 0 "test ! -e ~looktest/Downloads/apa-swap.com && $QLIST | grep -q apa-swap && echo caught" '^caught$'
           chk "Active Protection: a script in autostart-scripts is flagged (persistence)" 0 "echo '$(grep -c 'ap_unverified=.*autostart-scripts/apa-as.sh|starts at sign-in' <<<"$AP")'" '^1$'
           chk "Active Protection: a program renamed a.jpg in Documents is flagged" 0 "echo '$(grep -c 'ap_unverified=.*Documents/a.jpg|' <<<"$AP")'" '^1$'
           chk "Active Protection: a password-protected zip is listed as unscannable and stays in place" 0 "echo '$(grep -c 'apa-enc.zip|can.t be scanned (password-protected)' <<<"$AP")' \$(test -e ~looktest/Downloads/apa-enc.zip && echo kept)" '^1 kept$'
           # an encrypted member FIRST, then a plain EICAR member: the virus must still be found (--allmatch), the zip quarantined
           put_dl mixed.zip apa-mixed.zip; rm -rf "$Z"; apwait /home/looktest/Downloads/apa-mixed.zip 100
-          chk "Active Protection: an EICAR member behind an encrypted member of the same zip is caught" 0 "test ! -e ~looktest/Downloads/apa-mixed.zip && ls ~looktest/.local/share/mountain/quarantine | grep -q apa-mixed && echo caught" '^caught$'
+          chk "Active Protection: an EICAR member behind an encrypted member of the same zip is caught" 0 "test ! -e ~looktest/Downloads/apa-mixed.zip && $QLIST | grep -q apa-mixed && echo caught" '^caught$'
           R "$LT pkill -TERM -f 'mountain-protect daemon'"; for _ in $(seq 25); do sleep 2; R "$LT systemctl --user is-active -q mountain-protect.service" && break; done
           chk "Active Protection: a clean exit of the watcher (SIGTERM) restarts it (Restart=always)" 0 "$LT systemctl --user is-active mountain-protect.service" '^active$'
           R "rm -f ~looktest/Downloads/apa-big.mkv ~looktest/Downloads/apa-150.bin ~looktest/Downloads/apa-swap.com ~looktest/Downloads/apa-enc.zip ~looktest/Downloads/apa-mixed.zip ~looktest/Documents/a.jpg ~looktest/.config/autostart-scripts/apa-as.sh"
@@ -1350,7 +1354,7 @@ jobs:
           chk "Active Protection: the crafted names were handled" 0 "test ! -e '/home/looktest/Downloads/x|e touch pwned-ap #.sh' && test ! -e '/home/looktest/Downloads/y|e touch pwned-ap2 #.sh' && echo ok" '^ok$'
           chk "Active Protection: the scan runs sandboxed" 0 "$LT journalctl --user -n 400 --no-pager -o cat | grep -m1 -E 'Failed to set up mount namespacing|NAMESPACE|status=226' || echo ok" '^ok$'
           # restored files stay restored (mountain-security restore records the hash with allow-hash)
-          R "$LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-security quarantine-restore new-download.com"; sleep 20
+          R "n=\$($QLIST | grep '^new-download.com~' | head -1); $LT systemd-run --user --wait --pipe --quiet --collect /usr/libexec/mountain-security quarantine-restore \"\$n\""; sleep 20
           chk "Active Protection: a restored file is not quarantined again" 0 "test -e ~looktest/Downloads/new-download.com && echo kept" '^kept$'
           R "rm -f ~looktest/Downloads/new-download.com"
           # a stopped watcher restarts by itself (RestartSec=30, no start limit): seen within 30 s, back 30 s later
@@ -1371,7 +1375,7 @@ jobs:
           for _ in $(seq 60); do R "$LT journalctl --user -u mountain-protect --since '-5min' --no-pager -o cat | grep -A1 'checking 6 file' | grep -q '^result:'" && break; sleep 3; done
           R "rm -rf ~looktest/Documents/ext"
           R "sudo -u looktest mkdir -p ~looktest/Documents/ext2; cd ~looktest/Documents/ext2; for i in 1 2 3 4 5; do echo note\$i | sudo -u looktest tee f\$i.txt >/dev/null; done; { echo WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo= | base64 -d; echo; } | sudo -u looktest tee eicar.txt >/dev/null"; apwait /var/home/looktest/Documents/ext2/eicar.txt # a real path: ~looktest would expand on the runner (no such user) and stay literal # EICAR plus a newline: the plain EICAR bytes were restored from quarantine above, so they are allowed now (on purpose)
-          chk "Active Protection: EICAR named .txt in an extracted folder is caught" 0 "test ! -e ~looktest/Documents/ext2/eicar.txt && ls ~looktest/.local/share/mountain/quarantine | grep -q eicar && echo caught" '^caught$'
+          chk "Active Protection: EICAR named .txt in an extracted folder is caught" 0 "test ! -e ~looktest/Documents/ext2/eicar.txt && $QLIST | grep -q eicar && echo caught" '^caught$'
           R "$LT journalctl --user -u mountain-protect --since '-8min' --no-pager -o short-precise; $LT systemctl --user status mountain-protect --no-pager -l; ls -la ~looktest/Documents/ext2 ~looktest/.local/share/mountain/quarantine" > protect-extract-log.txt 2>&1 # why, if the check above fails
           R "rm -rf ~looktest/Documents/ext2"
           chk "Active Protection: no scanner left running at idle" 0 "pgrep -u looktest -x clamscan || echo none" '^none$'
@@ -1469,6 +1473,7 @@ jobs:
           R "$LT dbus-send --session --type=method_call --dest=org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.CloseNotification uint32:\$(cat /run/user/$LU/mountain-gate.id)" || true
           chk "gate: Trust (virus scan first) lets it run" 0 "{ $LT /usr/libexec/mountain-gate trust /var/home/looktest/mt-gate-moved | tail -2; $(TL '~/mt-gate-moved; echo rc=$?'); } 2>&1 | paste -sd' ' -" 'trust=ok.*rc=0'
           chk "gate: an unpacked folder is trusted as a whole" 0 "$(TL 'mkdir -p ~/Downloads/MtGame/bin && cp /usr/bin/true ~/Downloads/MtGame/bin/game && chmod +x ~/Downloads/MtGame/bin/game; cd ~; /usr/libexec/mountain-gate target ~/Downloads/MtGame/bin/game')" '/Downloads/MtGame$'
+          R "rm -f /etc/polkit-1/rules.d/99-vmtest-guardian.rules" # the test-only rule is gone: from here polkit decides
           # rework: Guardian (root daemon, root-owned quarantine, scan in a sandbox, polkit for changes). Harmless self-test marker only.
           GDID=$(printf 'MOUNTAIN-GUARDIAN-SELFTEST-5f3a9c1e' | sha256sum | cut -d' ' -f1)
           chk "guardian: service running" 1 "systemctl is-active mountain-guardian" '^active$'
@@ -1492,10 +1497,12 @@ jobs:
           GRID=$(printf 'MOUNTAIN-GUARDIAN-RESTORE-TEST' | sha256sum | cut -d' ' -f1)
           R "$(TL 'printf MOUNTAIN-GUARDIAN-RESTORE-TEST > ~/Projects/gd-restore')"
           chk "guardian: a scanner-reported file is quarantined and removed" 1 "$(TL '/usr/libexec/mountain-guardian-ctl quarantine $HOME/Projects/gd-restore ClamAV-test; ls ~/Projects/gd-restore 2>&1') | paste -sd' ' -" '"removed": true.*No such file'
+          R "echo root:$LPW | chpasswd" # the prompt says 'Authenticating as root': a throw-away VM password for the check, locked again below
           R "$LT systemd-run --user --collect --quiet --unit=gd-restore-test /bin/sh -c '/usr/libexec/mountain-guardian-ctl restore $GRID > /tmp/gd-restore.out 2>&1'" || true
           sleep 10; shot guardian-polkit-prompt
           chk "guardian: a polkit prompt is on screen (agent process asked)" 2 "pgrep -af 'polkit-kde-authentication-agent|polkit-kde-authentication-agent-1' | head -1" '.'
           QM type $LPW; QM key ret; sleep 10; shot guardian-polkit-after
+          R "passwd -l root >/dev/null 2>&1" || true
           chk "guardian: after the password the file is restored" 1 "cat /tmp/gd-restore.out; ls ~looktest/Projects/gd-restore 2>&1" '"restored".*gd-restore'
           # docs/UI-PLAN.md step 1: the solid fallback (transparency effects off) must stay legible; back on afterwards
           chk "ui: transparency switch turns glass off" 1 "$LT /usr/libexec/mountain-personalize glass off" 'glass=off'
@@ -1634,7 +1641,7 @@ jobs:
           chk "QA known limit: a double-click 1 s after the harmless virus file arrives opens it (the scan runs after the write)" 2 "pgrep -u looktest -x 'kwrite|kate|gedit' | wc -l | sed 's/^0$/no program opened it/; s/^[1-9].*/a program opened it/'" '.'
           R "pkill -u looktest -x 'kwrite|kate|gedit' || true"
           apwait /home/looktest/Downloads/qa-dbl.com; T1=$(date +%s)
-          chk "QA: with an idle watcher the harmless virus file in Downloads is quarantined within 3 min" 0 "{ test ! -e /home/looktest/Downloads/qa-dbl.com && echo gone; ls /home/looktest/.local/share/mountain/quarantine | grep -c qa-dbl; } | paste -sd' '" '^gone 1$'
+          chk "QA: with an idle watcher the harmless virus file in Downloads is quarantined within 3 min" 0 "{ test ! -e /home/looktest/Downloads/qa-dbl.com && echo gone; $QLIST | grep -c qa-dbl; } | paste -sd' '" '^gone 1$'
           chk "QA info: seconds from the file arriving to its quarantine" 2 "echo $((T1 - T0)) s; $LT journalctl --user -u mountain-protect.service -n 12 --no-pager -o short-iso | grep -E 'checking|result' | awk '{print substr(\$1,12,8), (\$0 ~ /qa-dbl/ ? \"dbl\" : (\$0 ~ /result/ ? \"res\" : \"chk\"))}' | tail -4 | paste -sd'|'" '.'
           # a downloaded script, made executable, "double-clicked" with the keyboard (Dolphin selects it, Return opens it): it must ask first, never just run
           R "$(TL 'printf "#!/bin/sh\ntouch /tmp/qa-script-ran\n" > ~/Downloads/qa-run.sh; chmod +x ~/Downloads/qa-run.sh; rm -f /tmp/qa-script-ran')"
