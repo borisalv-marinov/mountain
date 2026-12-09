@@ -26,7 +26,8 @@ A claim without a run id is NOT-TESTED. Screenshots are real `screendump`s from 
 | 6 | The preferred scan sandbox (`systemd-run`) | **Does not work inside the daemon's own sandbox** ("Connection reset by peer"). The fallback (unprivileged user `nobody`, limits) is what runs. Weaker; documented in the code and ADR | runs 48311914027, 48340527668 |
 | 7 | Virus-definition units start | TESTED-IN-VM after removing `NoNewPrivileges` from them (my hardening had broken them; cause suspected as an SELinux domain transition) | run 48354015240: failed units none, definitions date shown |
 | 8 | `mountain-security` / `mountain-protect` use Guardian, roll back with `MOUNTAIN_GUARDIAN=0` | TESTED-IN-CI (fake Guardian, `tests/test-security-guardian.sh`) and TESTED-IN-VM through the old rows (216 PASS, 3 FAIL in run 48354015240; the 3 were the content-key flaw, fixed in f2868c1) | |
-| 9 | Two files with identical bytes are two restorable items | TESTED-LOCAL (25 unit tests); full VM run on f2868c1 pending (run 48367337395) | |
+| 9 | Two files with identical bytes are two restorable items | TESTED-LOCAL (25 unit tests) and TESTED-IN-VM (the old restore rows pass) | run 48383198631 |
+| 9b | **Full VM test, all 6 groups, image of f2868c1** | **TESTED-IN-VM: 1,318 PASS, 0 FAIL** (490+153+219+124+247+85) | run 48383198631 on commit 6f60b37; the run before it (48367337395) had 6 failures from a test-order artifact (Guardian's allowlist kept EICAR after a restore), fixed in the test, not hidden |
 | 10 | Hardening drop-ins on the 11 root units | TESTED-IN-CI (static) + VM exposure scores (INFO) | |
 | 11 | Audit #3 #5 #7 #9 closed by decision with guard tests | TESTED-IN-CI (`tests/test-audit-closed.sh`) | docs/DECISIONS.md |
 | 12 | ISO checksums signed with cosign | NOT-TESTED (runs on main only, at the next release) | |
@@ -42,7 +43,7 @@ Two read-only reviewers ran on the Guardian code (security and correctness). Fin
 ## Not tested (honest list)
 - Anything on real hardware: boot, GPU, video decode, blur cost, battery. QEMU has no GPU.
 - Solid-fallback legibility with transparency off (the screenshot above is not conclusive), reduced motion, contrast on glass, the "max 3 blurred surfaces" rule (cannot be counted statically).
-- ISO signing, the rule-update channel (not built), the final full VM run on f2868c1 (run 48367337395, in progress when this was written).
+- ISO signing, the rule-update channel (not built), nothing else about the final VM run: it is green (run 48383198631).
 - The old overlapping pieces: `mountain-protect-guard` and the virus-definition units stay on purpose (they watch the watcher and feed ClamAV); only the quarantine and allowlist moved. The old per-user code paths are the rollback.
 - The Security page QML shows Guardian items with the id suffix hidden; no other QML change.
 
