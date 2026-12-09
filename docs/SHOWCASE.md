@@ -28,6 +28,7 @@ A claim without a run id is NOT-TESTED. Screenshots are real `screendump`s from 
 | 8 | `mountain-security` / `mountain-protect` use Guardian, roll back with `MOUNTAIN_GUARDIAN=0` | TESTED-IN-CI (fake Guardian, `tests/test-security-guardian.sh`) and TESTED-IN-VM through the old rows (216 PASS, 3 FAIL in run 48354015240; the 3 were the content-key flaw, fixed in f2868c1) | |
 | 9 | Two files with identical bytes are two restorable items | TESTED-LOCAL (25 unit tests) and TESTED-IN-VM (the old restore rows pass) | run 48383198631 |
 | 9b | **Full VM test, all 6 groups, image of f2868c1** | **TESTED-IN-VM: 1,318 PASS, 0 FAIL** (490+153+219+124+247+85) | run 48383198631 on commit 6f60b37; the run before it (48367337395) had 6 failures from a test-order artifact (Guardian's allowlist kept EICAR after a restore), fixed in the test, not hidden |
+| 9c | **Final daemon code (root path refusal, scanner process group): full VM test** | **TESTED-IN-VM: 1,318 PASS, 0 FAIL** | run 48397878478 on f290a97 |
 | 10 | Hardening drop-ins on the 11 root units | TESTED-IN-CI (static) + VM exposure scores (INFO) | |
 | 11 | Audit #3 #5 #7 #9 closed by decision with guard tests | TESTED-IN-CI (`tests/test-audit-closed.sh`) | docs/DECISIONS.md |
 | 12 | ISO checksums signed with cosign | NOT-TESTED (runs on main only, at the next release) | |
@@ -52,3 +53,8 @@ Two read-only reviewers ran on the Guardian code (security and correctness). Fin
 cd /tmp && for f in baseline blur-cost; do curl -fsSLO https://raw.githubusercontent.com/borisalv-marinov/mountain/mountain-rework-2/tests/perf/$f.sh; done && bash baseline.sh | tee perf-result.txt; bash blur-cost.sh | tee -a perf-result.txt
 ```
 `blur-cost.sh` asks you to drag a window in circles for 15 seconds twice. Send back `/tmp/perf-result.txt` (lines starting PASS, FAIL, INFO, RESULT). VM numbers are not a baseline; only this run is.
+
+## Security review of the final Guardian code (read-only subagent)
+No privilege escalation, polkit bypass, cross-account tampering or injection found. Fixed: root can no longer use the path operations; the fallback scanner dies as a process group. Accepted, not fixed:
+- The fallback scanner runs every user's scan as `nobody`, without `NoNewPrivileges`. It matters only if yara-x has a parser bug. Proper fix: a working `systemd-run` sandbox or a socket-activated unit.
+- A folder swapped during a scan can make a file count as part of the system image (warn instead of quarantine). The program doing it already runs as the user.
