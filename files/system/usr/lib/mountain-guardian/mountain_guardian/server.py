@@ -4,6 +4,7 @@ cannot touch cannot be used to make root touch it. Changes that weaken protectio
 """
 import json
 import os
+import signal
 import posixpath
 import socket
 import socketserver
@@ -54,6 +55,26 @@ LAST_SCAN_ERROR = ""
 LAST_SANDBOX = ""
 
 
+def _run_group(cmd, data, timeout):
+    """the unprivileged fallback scanner in its own process group: on a timeout the whole group dies, not only the direct child"""
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         user=65534, group=65534, extra_groups=[], env={}, start_new_session=True)
+    try:
+        out, err = p.communicate(data, timeout=timeout)
+    except BaseException:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        p.wait()
+        raise
+    try:
+        os.killpg(p.pid, signal.SIGKILL)  # anything the scanner left behind
+    except OSError:
+        pass
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def _parse(r):
     try:
         res = json.loads(r.stdout.decode().strip().splitlines()[-1])
@@ -92,8 +113,7 @@ def scan(data):
     print("scan: systemd-run sandbox unavailable (%s); using the unprivileged fallback" % err, file=sys.stderr, flush=True)
     try:
         lim = ["/usr/bin/prlimit", "--cpu=90", "--fsize=0", "--core=0", "--nofile=64", "--nproc=64", "--"]
-        hits, err2 = _parse(subprocess.run(lim + ["/usr/bin/python3", "-I", "-c", code], input=data, capture_output=True, timeout=120,
-                                           user=65534, group=65534, extra_groups=[], env={}))
+        hits, err2 = _parse(_run_group(lim + ["/usr/bin/python3", "-I", "-c", code], data, 120))
         if hits is not None:
             LAST_SANDBOX = "uid-drop"
             return hits
@@ -151,6 +171,9 @@ def _handle(req, creds, store, env):
     start = creds[3] if len(creds) > 3 else None
     op = req.get("op")
     mine = None if uid == 0 else uid  # root sees everything
+    if uid == 0 and op in ("scan", "quarantine", "allow_path"):
+        # the path helpers run as the caller; as root they would follow a user-planted symlink in a folder name
+        return {"ok": False, "error": "path operations are for user accounts only"}
     if op == "status":
         return {"ok": True, "state": "running", "quarantined": len(store.list(mine))}
     if op == "list":

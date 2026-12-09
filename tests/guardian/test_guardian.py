@@ -203,6 +203,12 @@ class Handle(unittest.TestCase):
         self.assertNotEqual(self.store.list(1000)[0]["id"], self.store.list(1001)[0]["id"])
         self.assertFalse(self.call({"op": "delete", "id": self.store.list(1000)[0]["id"]}, uid=1001)["ok"])
 
+    def test_root_cannot_use_the_path_operations(self):
+        for op in ("scan", "quarantine", "allow_path"):
+            r = self.call({"op": op, "path": "/home/a/bad", "reason": "x"}, uid=0)
+            self.assertFalse(r["ok"], op)
+        self.assertEqual(self.written, [])
+
     def test_same_bytes_in_two_folders_are_two_items(self):
         self.files["/home/a/copy"] = b"BAD"
         self.call({"op": "quarantine", "path": "/home/a/bad", "reason": "x"})
