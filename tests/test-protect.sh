@@ -4,7 +4,7 @@ export MOUNTAIN_NOTIFY_PLAIN=1 # the scripts send notices from a background proc
 S=$(dirname "$0")/../files/system/usr/libexec/mountain-protect
 T=$(mktemp -d); rc=0
 ok() { if eval "$1"; then echo "ok: $2"; else echo "FAIL: $2"; rc=1; fi; }
-eval "$(sed -n '/^signin()/,/esac; return 1; }/p; /^is_unverified()/,/^}/p; /^skip()/,/^}/p; /^plain()/,/^}/p' "$S")"
+eval "$(sed -n '/^signin()/,/esac; return 1; }/p; /^gd()/p; /^gctl()/p; /^inallow()/,/^}/p; /^is_unverified()/,/^}/p; /^skip()/,/^}/p; /^plain()/,/^}/p' "$S")"
 allowed=$T/allowed
 mkdir -p "$T/.config/autostart"
 printf '#!/bin/sh\necho hi\n' > "$T/run-me"; echo text > "$T/notes.txt"; echo x > "$T/setup.exe"; printf '[Desktop Entry]\n' > "$T/.config/autostart/evil.desktop"
