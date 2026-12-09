@@ -9,5 +9,14 @@ image-version: stable
 alt-tags:
   - candidate
 
+# Klassy window decoration, compiled from a pinned commit in a throw-away stage (files/scripts/build-klassy.sh)
+stages:
+  - name: klassy
+    from: registry.fedoraproject.org/fedora:45
+    modules:
+      - type: script
+        scripts:
+          - build-klassy.sh
+
 modules:
   - from-file: common.yml

@@ -11,8 +11,8 @@ Theme=We10X-dark
 name=mountain-glass
 
 [kwinrc][org.kde.kdecoration2]
-library=org.kde.breeze
-theme=Breeze
+library=org.kde.klassy
+theme=Klassy
 BorderSize=Tiny
 
 [kcminputrc][Mouse]

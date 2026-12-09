@@ -1,0 +1,19 @@
+# Mountain: macOS-style dots on the right (Windows order: minimize, maximize, close); the glyph shows on hover.
+[Windeco]
+ButtonShape=ShapeSmallCircle
+ButtonBackgroundColorsActive=AccentTrafficLights
+ButtonBackgroundColorsInactive=AccentTrafficLights
+ShowBackgroundNormallyActive=true
+ShowBackgroundNormallyInactive=true
+ShowCloseBackgroundNormallyActive=true
+ShowCloseBackgroundNormallyInactive=true
+ShowIconNormallyActive=false
+ShowIconNormallyInactive=false
+ShowCloseIconNormallyActive=false
+ShowCloseIconNormallyInactive=false
+ShowOutlineNormallyActive=false
+ShowOutlineNormallyInactive=false
+ShowCloseOutlineNormallyActive=false
+ShowCloseOutlineNormallyInactive=false
+TitleAlignment=AlignLeft
+WindowCornerRadius=8

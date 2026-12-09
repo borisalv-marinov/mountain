@@ -5,6 +5,11 @@ modules:
       - source: system
         destination: /
 
+  - type: copy # the window decoration built in the klassy stage
+    from: klassy
+    src: /out/
+    dest: /
+
   - type: script
     scripts:
       - branding.sh

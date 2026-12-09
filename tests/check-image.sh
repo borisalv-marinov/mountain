@@ -485,8 +485,13 @@ check_phase28() { # v5 black glass: lock/login greeting, Silk wallpaper, Windows
   assert_file /usr/share/aurorae/themes/BlackGlass/decoration.svg
   assert_grep '^name=mountain-glass$' /etc/xdg/plasmarc
   assert_grep '^ColorScheme=BlackGlass$' /etc/xdg/kdeglobals
-  assert_grep '^library=org.kde.breeze$' /etc/xdg/kwinrc # v7.8: Breeze frames, rounded on all four corners (Aurorae cannot round the bottom)
-  assert_grep '^theme=Breeze$' /etc/xdg/kwinrc
+  assert_grep '^library=org.kde.klassy$' /etc/xdg/kwinrc # macOS-style dots, rounded on all four corners
+  assert_grep '^theme=Klassy$' /etc/xdg/kwinrc
+  assert_grep '^ButtonShape=ShapeSmallCircle$' /etc/xdg/klassy/klassyrc
+  k=$(find /usr/lib64/qt6/plugins -name 'org.kde.klassy*.so' -print -quit)
+  [[ -n $k ]] || fail "Klassy decoration plugin missing"
+  # compiled on plain Fedora: every library and symbol must resolve on this image, or KWin silently falls back
+  if ldd -r "$k" 2>&1 | grep -qE 'not found|undefined symbol'; then fail "Klassy does not load on this image: $(ldd -r "$k" 2>&1 | grep -E 'not found|undefined symbol' | head -3)"; fi
   # one palette: base #121212 (glass 0.85 with blur, opaque without), text #FFFFFF/#C5C5C5, disabled >= 4.5:1, accent #0078D4
   for f in /usr/share/color-schemes/BlackGlass.colors $t/colors; do
     assert_grep '^BackgroundNormal=18,18,18$' "$f"
