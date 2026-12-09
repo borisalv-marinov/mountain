@@ -209,7 +209,8 @@ scan_notify() { # right-click > Scan with Mountain Security
 
 restore() { # NAME: back to Downloads, and tell Active Protection so it is not quarantined again
   if gd && [[ $1 == *~* ]]; then # Guardian asks for the admin password itself (polkit) and puts the file back where it was
-    local r; r=$(gctl restore "$(gid "$1")") || { echo "could not restore $1" >&2; exit 1; }
+    local r i; i=$(gid "$1") || exit 2
+    r=$(gctl restore "$i") || { echo "could not restore $1" >&2; exit 1; }
     echo "$(date '+%F %H:%M') Allowed (restored from quarantine): ${1%%~*}" >> "$state/scan-history"
     python3 -c 'import json,sys; print("restored=" + json.loads(sys.argv[1])["restored"])' "$r"; return
   fi
@@ -283,7 +284,7 @@ case ${1:-} in
   scan-notify) shift; scan_notify "$@" ;;
   quarantine-list) if gd; then glist; else ls -1 "$quarantine" 2>/dev/null; fi ;;
   quarantine-restore) restore "${2:-}" ;;
-  quarantine-delete) if gd && [[ ${2:-} == *~* ]]; then gctl delete "$(gid "$2")" >/dev/null; else qname "${2:-}"; rm -f "$quarantine/$2"; fi ;;
+  quarantine-delete) if gd && [[ ${2:-} == *~* ]]; then i=$(gid "$2") || exit 2; gctl delete "$i" >/dev/null; else qname "${2:-}"; rm -f "$quarantine/$2"; fi ;;
   allow) allow "${2:-}" "${3:-}" "${4:-}" ;;
   profile) profile "${2:-}" ;;
   usb) [[ ${2:-} =~ ^(on|off)$ ]] || exit 2; pkexec /usr/libexec/mountain-usbguard "$2" ;;
