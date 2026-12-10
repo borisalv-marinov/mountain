@@ -5,10 +5,16 @@ ButtonShape=ShapeSmallCircle
 WindowCornerRadius=8
 
 [ButtonColors]
+ButtonBackgroundOpacityActive=100
+ButtonBackgroundOpacityInactive=45
 ButtonBackgroundColorsActive=AccentTrafficLights
 ButtonBackgroundColorsInactive=AccentTrafficLights
 
 [ButtonBehaviour]
+VaryColorBackgroundActive=Opaque
+VaryColorBackgroundInactive=Opaque
+VaryColorCloseBackgroundActive=Opaque
+VaryColorCloseBackgroundInactive=Opaque
 ShowBackgroundNormallyActive=true
 ShowBackgroundNormallyInactive=true
 ShowCloseBackgroundNormallyActive=true
@@ -24,3 +30,5 @@ ShowCloseOutlineNormallyInactive=false
 
 [TitleBarSpacing]
 TitleAlignment=AlignLeft
+TitleBarLeftMargin=10
+TitleBarRightMargin=10
