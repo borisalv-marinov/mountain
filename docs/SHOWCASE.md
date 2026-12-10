@@ -29,6 +29,7 @@ A claim without a run id is NOT-TESTED. Screenshots are real `screendump`s from 
 | 9 | Two files with identical bytes are two restorable items | TESTED-LOCAL (25 unit tests) and TESTED-IN-VM (the old restore rows pass) | run 48383198631 |
 | 9b | **Full VM test, all 6 groups, image of f2868c1** | **TESTED-IN-VM: 1,318 PASS, 0 FAIL** (490+153+219+124+247+85) | run 48383198631 on commit 6f60b37; the run before it (48367337395) had 6 failures from a test-order artifact (Guardian's allowlist kept EICAR after a restore), fixed in the test, not hidden |
 | 9c | **Final daemon code (root path refusal, scanner process group): full VM test** | **TESTED-IN-VM: 1,318 PASS, 0 FAIL** | run 48397878478 on f290a97 |
+| 9d | macOS-style title bar dots on KDE windows (Klassy, compiled from pinned commit ab86a633), no menu bar in Calculator and Media Player | **TESTED-IN-VM: 1,320 PASS, 0 FAIL**, dots seen in screenshots | run 48459277740 on b950edd; showcase/titlebar-dots-calculator.png, titlebar-dots-notepad.png. GTK apps (Disks, Lutris, Pika Backup, Web Apps) keep their own buttons. A PC that saved its own decoration setting keeps the old one |
 | 10 | Hardening drop-ins on the 11 root units | TESTED-IN-CI (static) + VM exposure scores (INFO) | |
 | 11 | Audit #3 #5 #7 #9 closed by decision with guard tests | TESTED-IN-CI (`tests/test-audit-closed.sh`) | docs/DECISIONS.md |
 | 12 | ISO checksums signed with cosign | NOT-TESTED (runs on main only, at the next release) | |

@@ -9,6 +9,10 @@
 window.background, .background, dialog .dialog-vbox, notebook > stack:not(:only-child), stack, .sidebar, placessidebar list,
 list, .view:not(:selected), iconview:not(:selected), textview text, treeview.view:not(:selected), scrolledwindow viewport { background-color: #121212; }
 headerbar, .titlebar { background: #121212; box-shadow: none; }
-headerbar button.titlebutton { border-radius: 0; min-width: 46px; min-height: 32px; margin: 0; padding: 0; background: none; box-shadow: none; }
-headerbar button.titlebutton:hover { background: alpha(white, 0.1); }
-headerbar button.titlebutton.close:hover { background: #c42b1c; }
+/* macOS-style dots like the window decoration (Klassy); the glyph shows on hover */
+headerbar button.titlebutton { min-width: 20px; min-height: 20px; margin: 0 2px; padding: 0; border: none; border-radius: 999px;
+  box-shadow: none; background-image: none; color: transparent; -gtk-icon-shadow: none; text-shadow: none; }
+headerbar button.titlebutton.minimize { background-color: #f5b748; }
+headerbar button.titlebutton.maximize { background-color: #00d65a; }
+headerbar button.titlebutton.close { background-color: #ff1500; }
+headerbar button.titlebutton:hover { color: rgba(0, 0, 0, 0.65); }

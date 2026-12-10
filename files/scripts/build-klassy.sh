@@ -14,6 +14,7 @@ git checkout -q FETCH_HEAD
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_QT5=OFF -DKDE_INSTALL_USE_QT_SYS_PATHS=ON
 cmake --build build -j"$(nproc)"
 DESTDIR=/out cmake --install build
+find /out/usr/share/applications -iname '*klassy*' -delete # no extra "Klassy Settings" app in Start
 # GPL: the licence text travels with the binaries
 mkdir -p /out/usr/share/licenses/klassy && cp -r LICENSES/. /out/usr/share/licenses/klassy/
 find /out -name 'org.kde.klassy*.so' | grep -q . # the decoration plugin really was built

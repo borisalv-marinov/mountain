@@ -23,9 +23,11 @@ window.background { background-color: #121212; }
 frame > button, stackswitcher > button { background: #1e1e1e; }
 frame > button:hover, stackswitcher > button:hover { background: #2a2a2a; }
 stackswitcher > button:checked { background: #2d2d2d; }
-/* Windows-style caption buttons: flat 46x32 rectangles like the window decoration, red close on hover */
-windowcontrols button { border-radius: 0; min-width: 46px; min-height: 32px; margin: 0; padding: 0; background: none; box-shadow: none; }
-windowcontrols button:hover { background: alpha(white, 0.1); }
-windowcontrols button.close:hover { background: #c42b1c; }
-/* libadwaita 1.6+ draws its round grey disc on the icon inside the button (Bazaar, Pika Backup): flat, like every other window */
-windowcontrols button > image, windowcontrols button:hover > image, windowcontrols button:active > image { background: none; box-shadow: none; }
+/* macOS-style dots like the window decoration (Klassy); the glyph shows on hover. The dot is drawn on the icon, so
+   libadwaita's own grey disc there is replaced too (Bazaar, Pika Backup) */
+windowcontrols button { min-width: 24px; min-height: 32px; margin: 0; padding: 0; background: none; box-shadow: none; }
+windowcontrols button > image { min-width: 12px; min-height: 12px; padding: 4px; margin: 0; border-radius: 999px; box-shadow: none; -gtk-icon-size: 12px; color: transparent; }
+windowcontrols button:hover > image { color: rgba(0, 0, 0, 0.65); }
+windowcontrols button.minimize > image { background: #f5b748; }
+windowcontrols button.maximize > image { background: #00d65a; }
+windowcontrols button.close > image { background: #ff1500; }

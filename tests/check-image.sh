@@ -1159,7 +1159,7 @@ check_phase38() { # v7.3 style: one title-bar colour, Disks icon in the one icon
   grep -q "sed '/mountain-gtk/,\$d' \"\$g\" 2>/dev/null || true; cat \"\$t\"" $X/usr/libexec/mountain-user-setup || fail "gtk.css must be appended after KDE's @import (an older Mountain block replaced)"
   assert_grep 'windowcontrols button > image' $X/etc/skel/.config/gtk-4.0/gtk.css # libadwaita 1.6+ draws the round disc on the icon
   assert_grep '@define-color theme_bg_color #121212;' $X/etc/skel/.config/gtk-3.0/gtk.css
-  assert_grep 'windowcontrols button { border-radius: 0;' $X/etc/skel/.config/gtk-4.0/gtk.css
+  assert_grep '^windowcontrols button.close > image { background: #ff1500; }' $X/etc/skel/.config/gtk-4.0/gtk.css # macOS-style dots, as on KDE windows
   assert_grep "sed -n '/mountain-gtk/,\$p'" $X/usr/libexec/mountain-user-setup # unchanged block: file left alone
   assert_grep 'xdg-config/gtk-4.0:ro' $X/usr/libexec/mountain-flatpak-policy
   true
