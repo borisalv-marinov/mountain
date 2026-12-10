@@ -11,10 +11,10 @@ ButtonBackgroundColorsActive=AccentTrafficLights
 ButtonBackgroundColorsInactive=AccentTrafficLights
 
 [ButtonBehaviour]
-VaryColorBackgroundActive=Opaque
-VaryColorBackgroundInactive=Opaque
-VaryColorCloseBackgroundActive=Opaque
-VaryColorCloseBackgroundInactive=Opaque
+VaryColorBackgroundActive=No
+VaryColorBackgroundInactive=No
+VaryColorCloseBackgroundActive=No
+VaryColorCloseBackgroundInactive=No
 ShowBackgroundNormallyActive=true
 ShowBackgroundNormallyInactive=true
 ShowCloseBackgroundNormallyActive=true
