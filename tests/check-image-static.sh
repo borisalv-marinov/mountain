@@ -50,5 +50,8 @@ for t in $X/usr/lib/systemd/system/*.timer; do
   [[ -f ${t%.timer}.service ]] || fail "timer without a service: ${t##*/}"
 done
 
+# compiled files embed the builder's local paths and would ship in the image
+if git ls-files 2>/dev/null | grep -qE '(__pycache__/|\.pyc$)'; then echo "FAIL: compiled Python files are committed"; bad=1; fi
+
 (( bad )) && { echo "STATIC IMAGE RULES FAILED"; exit 1; }
 echo "static image rules ok"

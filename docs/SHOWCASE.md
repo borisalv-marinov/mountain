@@ -29,7 +29,7 @@ A claim without a run id is NOT-TESTED. Screenshots are real `screendump`s from 
 | 9 | Two files with identical bytes are two restorable items | TESTED-LOCAL (25 unit tests) and TESTED-IN-VM (the old restore rows pass) | run 48383198631 |
 | 9b | **Full VM test, all 6 groups, image of f2868c1** | **TESTED-IN-VM: 1,318 PASS, 0 FAIL** (490+153+219+124+247+85) | run 48383198631 on commit 6f60b37; the run before it (48367337395) had 6 failures from a test-order artifact (Guardian's allowlist kept EICAR after a restore), fixed in the test, not hidden |
 | 9c | **Final daemon code (root path refusal, scanner process group): full VM test** | **TESTED-IN-VM: 1,318 PASS, 0 FAIL** | run 48397878478 on f290a97 |
-| 9d | macOS-style title bar dots on KDE windows (Klassy, compiled from pinned commit ab86a633), no menu bar in Calculator and Media Player | **TESTED-IN-VM: 1,320 PASS, 0 FAIL**, dots seen in screenshots | run 48459277740 on b950edd; showcase/titlebar-dots-calculator.png, titlebar-dots-notepad.png. GTK apps (Disks, Lutris, Pika Backup, Web Apps) keep their own buttons. A PC that saved its own decoration setting keeps the old one |
+| 9d | macOS-style title bar dots on KDE windows (Klassy, compiled from pinned commit ab86a633), no menu bar in Calculator and Media Player | **TESTED-IN-VM: 1,320 PASS, 0 FAIL**, dots seen in screenshots | run 48459277740 on b950edd; showcase/titlebar-dots-calculator.png, titlebar-dots-notepad.png. GTK apps (Disks, Lutris, Pika Backup, Bazaar) show the same dots since 927b133: full run 48469222139, 1,318 PASS, 0 FAIL (showcase/titlebar-dots-gtk-lutris.png). Apps that draw their own buttons (Edge, Brave, VS Code) keep them. A PC that saved its own decoration setting keeps the old one |
 | 10 | Hardening drop-ins on the 11 root units | TESTED-IN-CI (static) + VM exposure scores (INFO) | |
 | 11 | Audit #3 #5 #7 #9 closed by decision with guard tests | TESTED-IN-CI (`tests/test-audit-closed.sh`) | docs/DECISIONS.md |
 | 12 | ISO checksums signed with cosign | NOT-TESTED (runs on main only, at the next release) | |
@@ -59,3 +59,9 @@ cd /tmp && for f in baseline blur-cost; do curl -fsSLO https://raw.githubusercon
 No privilege escalation, polkit bypass, cross-account tampering or injection found. Fixed: root can no longer use the path operations; the fallback scanner dies as a process group. Accepted, not fixed:
 - The fallback scanner runs every user's scan as `nobody`, without `NoNewPrivileges`. It matters only if yara-x has a parser bug. Proper fix: a working `systemd-run` sandbox or a socket-activated unit.
 - A folder swapped during a scan can make a file count as part of the system image (warn instead of quarantine). The program doing it already runs as the user.
+
+## Final review of the diff (2026-12-10)
+- finecomb: **quick targeted pass only**, not the full checklist (267 files, about 8,300 lines against main). Searched added lines for password-less rules, loose permissions, download-and-run, disabled verification and secrets; the only hits are in the VM test and the never-shipped test ISO. Found and removed: compiled Python files committed from local test runs (6 would have shipped in the image).
+- Those files stay in this branch's history and contain a local Windows folder path. **Squash-merge** the PR so they do not reach main.
+- review-council: **not run** (the plugin refuses this branch because it changes governance files).
+- Known risk: the Klassy build stage is fixed to Fedora 45. When Bazzite moves to Fedora 46 the image check fails and no new image is published until the `from:` line in both recipes is updated.
