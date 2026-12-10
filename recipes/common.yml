@@ -5,6 +5,11 @@ modules:
       - source: system
         destination: /
 
+  - type: copy # the window decoration built in the klassy stage
+    from: klassy
+    src: /out/
+    dest: /
+
   - type: script
     scripts:
       - branding.sh
@@ -70,6 +75,7 @@ modules:
       - hardening.sh
       - protection.sh
       - download-gate.sh # v7.7: downloaded programs run only after you trust them (SELinux)
+      - guardian.sh # rework: YARA-X for the Guardian scanner (pinned hash; the build fails if it does not import)
       - alttab.sh # v7.7: Alt+Tab shows icon and title above each preview (Windows 11), not an icon over it
 
   - type: default-flatpaks
@@ -102,6 +108,7 @@ modules:
         - mountain-virus-definitions-auto.timer # virus definitions download by themselves: a minute after start, then daily (owner, 21 Nov)
         - mountain-app-updates.timer # Flatpak apps (all browsers) update once a day, quietly, not on metered networks
         - mountain-gate.service # tells you when a downloaded program was blocked, with a Trust button
+        - mountain-guardian.service # rework: root-owned quarantine + one scan/decision point (see docs/MOUNTAIN-PLAN.md)
         - mountain-dns.service # v7.8 web protection: Quad9 for every app, the network's DNS while a Wi-Fi sign-in page is up
         - mountain-protect-guard.service # root service: Active Protection stopped, frozen or paused by a program (not the admin password) is put back within 5 s
       disabled:

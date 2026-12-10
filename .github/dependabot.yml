@@ -4,3 +4,7 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+  - package-ecosystem: "pip" # Guardian's scanner (YARA-X wheel, hash-pinned): an update PR must refresh the hash and pass the VM rows
+    directory: "/files/system/usr/share/mountain-guardian"
+    schedule:
+      interval: "weekly"

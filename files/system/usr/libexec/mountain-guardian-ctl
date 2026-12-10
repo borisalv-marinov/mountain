@@ -1,0 +1,35 @@
+#!/usr/bin/python3 -I
+# Ask the Guardian daemon. One JSON line out, exit 0 when ok.
+#   mountain-guardian-ctl status | list | scan PATH | quarantine PATH REASON | allowed SHA256 | allow-path PATH | allow ID | restore ID | delete ID
+import json
+import socket
+import sys
+
+OPS = {"status": 0, "list": 0, "quarantine": 2, "allowed": 1, "allow-path": 1, "scan": 1, "allow": 1, "restore": 1, "delete": 1}
+KEY = {"allowed": "sha256", "allow-path": "path", "quarantine": "path", "scan": "path", "allow": "id", "restore": "id", "delete": "id"}
+
+
+def ask(req, sock="/run/mountain-guardian/sock"):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(300)  # a polkit password prompt may be open
+    s.connect(sock)
+    s.sendall((json.dumps(req) + "\n").encode())
+    return json.loads(s.makefile().readline())
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a or a[0] not in OPS or len(a) - 1 != OPS[a[0]]:
+        sys.exit("usage: mountain-guardian-ctl status|list|scan PATH|quarantine PATH REASON|allowed SHA256|allow-path PATH|allow ID|restore ID|delete ID")
+    req = {"op": a[0].replace("-", "_") if a[0] == "allow-path" else ("is_allowed" if a[0] == "allowed" else a[0])}
+    if OPS[a[0]]:
+        req[KEY[a[0]]] = a[1]
+    if a[0] == "quarantine":
+        req["path"], req["reason"] = a[1], a[2]
+    try:
+        res = ask(req)
+    except (OSError, ValueError) as e:  # no daemon, a timeout, or a reply that is not JSON
+        res = {"ok": False, "error": "Guardian is not running or did not answer (%s)" % (getattr(e, "strerror", None) or type(e).__name__)}
+    print(json.dumps(res))
+    # a file that was stored but could not be removed is a failure for the caller (the threat is still on disk)
+    sys.exit(0 if res.get("ok") and res.get("removed", True) else 1)

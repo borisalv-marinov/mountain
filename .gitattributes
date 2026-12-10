@@ -1,0 +1,5 @@
+# Scripts and units run on Linux: a CRLF breaks the shebang. Keep LF in the repo and in every checkout.
+* text=auto eol=lf
+*.png binary
+*.mo binary
+*.svg text eol=lf

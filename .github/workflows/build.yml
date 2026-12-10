@@ -18,6 +18,8 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    permissions:
+      contents: read # CodeQL alert actions/missing-workflow-permissions: lint only reads the repository
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -43,6 +45,20 @@ jobs:
         run: bash tests/test-taskmanager.sh
       - name: Test Restart into Windows detection
         run: bash tests/test-windows-boot.sh
+      - name: Test root services are hardened
+        run: bash tests/test-unit-hardening.sh
+      - name: Shellcheck (errors only)
+        run: bash tests/test-shellcheck.sh
+      - name: Test closed audit items keep their guard rails
+        run: bash tests/test-audit-closed.sh
+      - name: Test security scripts go through Guardian (and roll back)
+        run: bash tests/test-security-guardian.sh
+      - name: Test design tokens are consistent
+        run: bash tests/test-design-tokens.sh
+      - name: Test Guardian (policy, identity, quarantine store, scanner, request handling)
+        run: |
+          pip install --quiet yara-x==1.25.0
+          python3 -W error::ResourceWarning -m unittest discover -s tests/guardian
       - name: Test App permissions helper
         run: bash tests/test-app-permissions.sh
       - name: Test Accessibility helper
@@ -110,6 +126,14 @@ jobs:
       # The generated copy is not committed (.gitignore: files/scripts/check-image.sh).
       - name: Add the image checker as the last recipe step
         run: cp tests/check-image.sh files/scripts/check-image.sh
+      # audit #5: write down exactly which upstream image this build started from (the tag moves; the digest does not)
+      - name: Record the base image digest
+        env:
+          RECIPE: ${{ matrix.recipe }}
+        run: |
+          base=$(sed -n 's/^base-image: *//p' "recipes/$RECIPE"); ver=$(sed -n 's/^image-version: *//p' "recipes/$RECIPE")
+          d=$(skopeo inspect --format '{{.Digest}}' "docker://$base:$ver" 2>&1) || d="unknown ($d)"
+          echo "base $base:$ver = $d" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Build Custom Image
         uses: blue-build/github-action@c295af864f2802fc6aea227507af43d35823db81 # v1.13
         with:

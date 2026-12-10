@@ -6,3 +6,5 @@ cosign.private
 *.vdi
 # copied from tests/ by build.yml so the recipe can run it
 files/scripts/check-image.sh
+__pycache__/
+*.pyc

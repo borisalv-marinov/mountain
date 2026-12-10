@@ -1,0 +1,6 @@
+#!/usr/bin/python3 -I
+# Mountain Guardian daemon (mountain-guardian.service, root, sandboxed). See docs/MOUNTAIN-PLAN.md section 2.
+import sys
+sys.path.insert(0, "/usr/lib/mountain-guardian")
+from mountain_guardian import server  # noqa: E402
+server.serve()

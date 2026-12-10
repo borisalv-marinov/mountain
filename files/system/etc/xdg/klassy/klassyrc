@@ -1,0 +1,34 @@
+# macOS-style dots on the right (Windows order: minimize, maximize, close); the glyph shows on hover.
+# Each key must sit in its own section (Klassy's breezesettingsdata.kcfg), otherwise it is silently ignored.
+[Windeco]
+ButtonShape=ShapeSmallCircle
+WindowCornerRadius=8
+
+[ButtonColors]
+ButtonBackgroundOpacityActive=100
+ButtonBackgroundOpacityInactive=45
+ButtonBackgroundColorsActive=AccentTrafficLights
+ButtonBackgroundColorsInactive=AccentTrafficLights
+
+[ButtonBehaviour]
+VaryColorBackgroundActive=No
+VaryColorBackgroundInactive=No
+VaryColorCloseBackgroundActive=No
+VaryColorCloseBackgroundInactive=No
+ShowBackgroundNormallyActive=true
+ShowBackgroundNormallyInactive=true
+ShowCloseBackgroundNormallyActive=true
+ShowCloseBackgroundNormallyInactive=true
+ShowIconNormallyActive=false
+ShowIconNormallyInactive=false
+ShowCloseIconNormallyActive=false
+ShowCloseIconNormallyInactive=false
+ShowOutlineNormallyActive=false
+ShowOutlineNormallyInactive=false
+ShowCloseOutlineNormallyActive=false
+ShowCloseOutlineNormallyInactive=false
+
+[TitleBarSpacing]
+TitleAlignment=AlignLeft
+TitleBarLeftMargin=10
+TitleBarRightMargin=10

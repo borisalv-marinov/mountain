@@ -485,8 +485,13 @@ check_phase28() { # v5 black glass: lock/login greeting, Silk wallpaper, Windows
   assert_file /usr/share/aurorae/themes/BlackGlass/decoration.svg
   assert_grep '^name=mountain-glass$' /etc/xdg/plasmarc
   assert_grep '^ColorScheme=BlackGlass$' /etc/xdg/kdeglobals
-  assert_grep '^library=org.kde.breeze$' /etc/xdg/kwinrc # v7.8: Breeze frames, rounded on all four corners (Aurorae cannot round the bottom)
-  assert_grep '^theme=Breeze$' /etc/xdg/kwinrc
+  assert_grep '^library=org.kde.klassy$' /etc/xdg/kwinrc # macOS-style dots, rounded on all four corners
+  assert_grep '^theme=Klassy$' /etc/xdg/kwinrc
+  assert_grep '^ButtonShape=ShapeSmallCircle$' /etc/xdg/klassy/klassyrc
+  k=$(find /usr/lib64/qt6/plugins -name 'org.kde.klassy*.so' -print -quit)
+  [[ -n $k ]] || fail "Klassy decoration plugin missing"
+  # compiled on plain Fedora: every library and symbol must resolve on this image, or KWin silently falls back
+  if ldd -r "$k" 2>&1 | grep -qE 'not found|undefined symbol'; then fail "Klassy does not load on this image: $(ldd -r "$k" 2>&1 | grep -E 'not found|undefined symbol' | head -3)"; fi
   # one palette: base #121212 (glass 0.85 with blur, opaque without), text #FFFFFF/#C5C5C5, disabled >= 4.5:1, accent #0078D4
   for f in /usr/share/color-schemes/BlackGlass.colors $t/colors; do
     assert_grep '^BackgroundNormal=18,18,18$' "$f"
@@ -1154,7 +1159,7 @@ check_phase38() { # v7.3 style: one title-bar colour, Disks icon in the one icon
   grep -q "sed '/mountain-gtk/,\$d' \"\$g\" 2>/dev/null || true; cat \"\$t\"" $X/usr/libexec/mountain-user-setup || fail "gtk.css must be appended after KDE's @import (an older Mountain block replaced)"
   assert_grep 'windowcontrols button > image' $X/etc/skel/.config/gtk-4.0/gtk.css # libadwaita 1.6+ draws the round disc on the icon
   assert_grep '@define-color theme_bg_color #121212;' $X/etc/skel/.config/gtk-3.0/gtk.css
-  assert_grep 'windowcontrols button { border-radius: 0;' $X/etc/skel/.config/gtk-4.0/gtk.css
+  assert_grep '^windowcontrols button.close > image { background: #ff1500; }' $X/etc/skel/.config/gtk-4.0/gtk.css # macOS-style dots, as on KDE windows
   assert_grep "sed -n '/mountain-gtk/,\$p'" $X/usr/libexec/mountain-user-setup # unchanged block: file left alone
   assert_grep 'xdg-config/gtk-4.0:ro' $X/usr/libexec/mountain-flatpak-policy
   true
@@ -1433,6 +1438,26 @@ check_phase50() { # v7.8 web protection: dangerous sites blocked for every app (
     [[ $(systemctl is-enabled mountain-dns.service 2>/dev/null) == enabled ]] || fail "mountain-dns.service not enabled"
   else
     assert_grep '^        - mountain-dns.service' recipes/common.yml
+  fi
+}
+
+check_phase51() { # rework: Guardian (root-owned quarantine, one scan/decision point, YARA-X in a sandboxed helper)
+  local X=${MOUNTAIN_ROOT:-}
+  python3 -I -c 'import ast,sys; [ast.parse(open(f, encoding="utf-8").read()) for f in sys.argv[1:]]' \
+    $X/usr/lib/mountain-guardian/mountain_guardian/*.py $X/usr/libexec/mountain-guardian $X/usr/libexec/mountain-guardian-ctl || fail "Guardian does not parse"
+  assert_grep '^ExecStart=/usr/libexec/mountain-guardian$' $X/usr/lib/systemd/system/mountain-guardian.service
+  assert_grep '^CapabilityBoundingSet=CAP_SETUID CAP_SETGID$' $X/usr/lib/systemd/system/mountain-guardian.service
+  assert_grep 'org.mountain.guardian.change' $X/usr/share/polkit-1/actions/org.mountain.guardian.policy
+  assert_grep '<allow_any>auth_admin</allow_any>' $X/usr/share/polkit-1/actions/org.mountain.guardian.policy
+  assert_file $X/usr/share/mountain-guardian/rules/00-mountain-test.yar
+  assert_grep 'hash=sha256:' $X/usr/share/mountain-guardian/requirements.txt # YARA-X comes with a pinned hash
+  if [[ -z $X ]]; then
+    for f in /usr/libexec/mountain-guardian /usr/libexec/mountain-guardian-ctl; do [[ -x $f ]] || fail "$f not executable"; done
+    python3 -I -c "import sys; sys.path.insert(0, '/usr/lib/mountain-guardian/site'); import yara_x" || fail "YARA-X not importable"
+    [[ $(systemctl is-enabled mountain-guardian.service 2>/dev/null) == enabled ]] || fail "mountain-guardian.service not enabled"
+  else
+    assert_grep '^        - mountain-guardian.service' recipes/common.yml
+    assert_grep '^      - guardian.sh' recipes/common.yml
   fi
 }
 

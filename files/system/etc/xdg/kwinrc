@@ -27,8 +27,8 @@ Enabled=true
 AllowTearing=false
 
 [org.kde.kdecoration2]
-library=org.kde.breeze
-theme=Breeze
+library=org.kde.klassy
+theme=Klassy
 BorderSize=Tiny
 ButtonsOnLeft=
 ButtonsOnRight=IAX

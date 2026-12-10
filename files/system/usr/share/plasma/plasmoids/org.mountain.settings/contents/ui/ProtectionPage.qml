@@ -170,9 +170,9 @@ ColumnLayout {
             padding: 12
             RowLayout {
                 Layout.fillWidth: true
-                GText { Layout.fillWidth: true; text: v }
-                GlassButton { text: i18n("Restore"); Accessible.name: i18n("Restore %1", v); onClicked: ap.start("fix", "/usr/libexec/mountain-security quarantine-restore " + ap.q(v)) }
-                GlassButton { text: i18n("Delete"); Accessible.name: i18n("Delete %1", v); onClicked: ap.start("fix", "/usr/libexec/mountain-security quarantine-delete " + ap.q(v)) }
+                GText { Layout.fillWidth: true; text: v.replace(/~[0-9a-f]{64}$/, "") } // Guardian ids stay hidden
+                GlassButton { text: i18n("Restore"); Accessible.name: i18n("Restore %1", v.replace(/~[0-9a-f]{64}$/, "")); onClicked: ap.start("fix", "/usr/libexec/mountain-security quarantine-restore " + ap.q(v)) }
+                GlassButton { text: i18n("Delete"); Accessible.name: i18n("Delete %1", v.replace(/~[0-9a-f]{64}$/, "")); onClicked: ap.start("fix", "/usr/libexec/mountain-security quarantine-delete " + ap.q(v)) }
             }
         }
     }

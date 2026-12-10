@@ -1,0 +1,28 @@
+[Unit]
+Description=Mountain Guardian: one place that decides about threats and keeps the quarantine (root-owned, not reachable by the user's programs)
+After=systemd-logind.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/mountain-guardian
+Restart=always
+RestartSec=2
+Nice=10
+RuntimeDirectory=mountain-guardian
+RuntimeDirectoryMode=0755
+StateDirectory=mountain-guardian
+StateDirectoryMode=0700
+# only what it needs: start work as the caller (setuid/setgid), nothing else
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+ProtectSystem=full
+# no PrivateTmp: the helpers that read, write and remove as the caller must see the real /tmp (Active Protection watches it)
+LimitNOFILE=4096
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+RestrictAddressFamilies=AF_UNIX
+# the scan fallback (YARA-X on one file) runs in this cgroup; the daemon itself stays far below 100 MB
+MemoryMax=1600M
+
+[Install]
+WantedBy=multi-user.target
