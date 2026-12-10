@@ -49,6 +49,9 @@ gctl() { "${MOUNTAIN_GUARDIAN_CTL:-/usr/libexec/mountain-guardian-ctl}" "$@"; }
 glist() { local j; j=$(gctl list 2>/dev/null) || return 1 # a dead daemon is an error, not an empty quarantine
   python3 -c 'import json,sys
 for i in json.loads(sys.argv[1]).get("items", []): print(i["path"].rsplit("/", 1)[-1].replace("\n", " ") + "~" + i["id"])' "$j"; }
+# every quarantined file: Guardian's items, plus the old per-user folder (files from before the update, and anything
+# Guardian could not take), so none of them disappears from the Security page. Restore and delete route on "~<id>".
+qlist() { if gd; then glist || return 1; fi; find "$quarantine" -maxdepth 1 -type f -printf '%f\n' 2>/dev/null; return 0; }
 gid() { [[ $1 =~ ~([0-9a-f]{64})$ ]] && echo "${BASH_REMATCH[1]}" || { echo "not in quarantine: $1" >&2; exit 2; }; }
 
 xdg() { local d; d=$(xdg-user-dir "$1" 2>/dev/null); [[ -n $d && $d != "$HOME" ]] && echo "$d" || echo "$HOME/$2"; } # localized folder, English fallback
@@ -58,7 +61,7 @@ status_av() { # only the antivirus lines (cheap: no firewall, rpm-ostree, nmcli)
   local v
   [[ -r $state/last-scan ]] && cat "$state/last-scan" || echo "av_last=never"
   v=$(newest_def); echo "av_defs=${v:-none}"
-  if gd; then echo "av_quarantine=$(glist | wc -l)"; else echo "av_quarantine=$(find "$quarantine" -type f 2>/dev/null | wc -l)"; fi
+  echo "av_quarantine=$(qlist | wc -l)"
   # new downloads are checked by Active Protection (it watches the real, translated Downloads folder)
   [[ $(systemctl --user is-active mountain-protect.service 2>/dev/null) == active ]] && echo dl_watch=on || echo dl_watch=off
 }
@@ -86,7 +89,7 @@ status() {
   echo "autolock_min=$(kreadconfig6 --file kscreenlockerrc --group Daemon --key Timeout --default 5 2>/dev/null)"
   status_av | grep '^dl_watch='
   tail -8 "$state/scan-history" 2>/dev/null | sed 's/^/av_history=/'
-  if gd; then glist | head -20 | sed 's/^/av_q=/'; else find "$quarantine" -maxdepth 1 -type f -printf 'av_q=%f\n' 2>/dev/null | head -20; fi
+  qlist | head -20 | sed 's/^/av_q=/'
   v=0; for a in com.discordapp.Discord dev.vencord.Vesktop com.microsoft.Edge com.brave.Browser org.mozilla.firefox org.onlyoffice.desktopeditors; do
     grep -qs '!home' "/var/lib/flatpak/overrides/$a" && v=$((v+1))
   done; echo "flatpak_tight=$v/6"
@@ -283,7 +286,7 @@ case ${1:-} in
   scan) shift; scan "$@" ;;
   update) systemctl start mountain-virus-definitions.service && newest_def ;; # Update definitions: the manual download
   scan-notify) shift; scan_notify "$@" ;;
-  quarantine-list) if gd; then glist; else ls -1 "$quarantine" 2>/dev/null; fi ;;
+  quarantine-list) qlist ;;
   quarantine-restore) restore "${2:-}" ;;
   quarantine-delete) if gd && [[ ${2:-} == *~* ]]; then i=$(gid "$2") || exit 2; gctl delete "$i" >/dev/null; else qname "${2:-}"; rm -f "$quarantine/$2"; fi ;;
   allow) allow "${2:-}" "${3:-}" "${4:-}" ;;
