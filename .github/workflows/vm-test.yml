@@ -7,8 +7,12 @@ on:
         description: "Image tag to test (empty: newest build of this branch)"
         default: ""
         type: string
+      soak_cycles:
+        description: "Cycles for the soak part (tests/vm/soak.sh, ~8 s each; the job limit is 220 min, so at most ~1200)"
+        default: "300"
+        type: string
       parts:
-        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot, space-separated). Empty: everything. A quick run never counts for a merge"
+        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot, space-separated; soak runs only when named). Empty: everything. A quick run never counts for a merge"
         default: ""
         type: string
   workflow_run: # every successful image build of main (nightlies too) and of the release branch
@@ -172,7 +176,7 @@ jobs:
           }
           # quick re-check (input parts): run only the named parts; setup, perf data, the stability rows and the shutdown always run
           part() { [ -z "${PARTS// }" ] || [[ " $PARTS " == *" $1 "* ]]; }
-          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
+          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
           [ -z "${PARTS// }" ] || { [ "$GITHUB_EVENT_NAME" = schedule ] && QL="security suite" || QL="quick run"; echo "| $QL: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md; }
 
           if ! wait_ssh 600; then
@@ -1548,6 +1552,14 @@ jobs:
           WD=$(R "$LT bash /tmp/baseline.sh --work" | paste -sd" "); echo "| perf work day values | INFO | $WD |" >> report.md
           R "$LT bash /tmp/closeall.sh" >/dev/null 2>&1; R "$LT flatpak kill com.microsoft.Edge; $LT flatpak kill com.discordapp.Discord; $LT flatpak kill dev.vencord.Vesktop; pkill -u looktest -x code" >/dev/null 2>&1; sleep 3
           fi # part startapps
+          if [[ " $PARTS " == *" soak "* ]]; then # plan Task 2: only when asked for (never in the default run), detached so a dropped ssh cannot restart it
+          for f in soak.sh start-apps.sh closeall.sh known-crashes.txt; do R "cat > /tmp/$f" < "$GITHUB_WORKSPACE/tests/vm/$f"; done
+          SC=${{ inputs.soak_cycles || 300 }}; [[ $SC =~ ^[0-9]+$ ]] || SC=300
+          R "$LT systemd-run --user --quiet --unit=mountain-soak -p RemainAfterExit=yes bash -c 'bash /tmp/soak.sh $SC > /tmp/soak.log 2>&1; echo rc=\$? >> /tmp/soak.log'" 
+          for _ in $(seq $((SC * 12 / 60 + 30))); do sleep 60; R "grep -q '^rc=' /tmp/soak.log" && break; done
+          chk "soak: $SC open/close cycles, no restart, no new crash, no fd or RAM growth" 1 "tail -12 /tmp/soak.log" 'soak: ok'
+          R "cat /tmp/soak.log" > perf/soak.log 2>&1 || true
+          fi # part soak
           if part redraw; then
           # v7.4 item 2 (owner test): Firefox stopped repainting and Settings text overlapped until scrolled. Is it Mountain's (blur / glass) or the VM's software rendering?
           # Oracle without a judge: a page of numbered lines is scrolled with Page Down and each screenshot is read back with OCR; the numbers must come back in strict order.
@@ -1585,7 +1597,7 @@ jobs:
           chk "File Explorer free space facts (0 B free hunt)" 2 "grep -h HomeUrl ~looktest/.config/dolphinrc; getent passwd looktest | cut -d: -f6; stat -f -c 'free=%a*%S' /var/home/looktest /home/looktest; findmnt -T /var/home/looktest -o TARGET,FSTYPE,SOURCE -n; findmnt -T /home/looktest -o TARGET,FSTYPE -n" '.'
           chk "stability: desktop shell and window manager never restarted" 1 "echo \$(pgrep -u looktest -x plasmashell),\$(pgrep -u looktest -x kwin_wayland)" "^$PS0\$"
           # the VM now logs every crash (above; the path is read from any column: a SIZE column can follow it): kioworker (B1) and Edge's exit-time zypak abort are the known open ones (tests/vm/crashes.sh, each in its own row); any other program fails
-          R "cat > /tmp/crashes.sh; chmod 755 /tmp/crashes.sh" < "$GITHUB_WORKSPACE/tests/vm/crashes.sh" # known open crashes are listed in the script
+          R "cat > /tmp/known-crashes.txt" < "$GITHUB_WORKSPACE/tests/vm/known-crashes.txt"; R "cat > /tmp/crashes.sh; chmod 755 /tmp/crashes.sh" < "$GITHUB_WORKSPACE/tests/vm/crashes.sh" # known open crashes are listed in the script
           chk "stability: no program crashed during the run" 0 "c=\$(bash /tmp/crashes.sh); echo \${c:-none}" '^none$'
           chk "stability: Edge exit-time abort in its sandbox helper (zypak), known open" 2 "c=\$(bash /tmp/crashes.sh known); echo \${c:-none}" '.'
           chk "stability: File Explorer helper (kioworker) crashes, known open (B1)" 2 "coredumpctl list --no-legend --no-pager /usr/libexec/kf6/kioworker 2>/dev/null | wc -l" '.'

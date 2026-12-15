@@ -5,6 +5,8 @@ After /clear: read this file and docs/SKILLS-PLAYBOOK.md, then continue. Branch:
 ## Current step
 **2026-12-15 override:** owner switched to a 1-week gaming-readiness push (burner PC test in ~7 days, VM only until then). Plan: docs/superpowers/plans/2026-12-15-gaming-readiness.md, spec beside it in specs/. Guardian (Phase 4) parked. Next: Task 1 (perf baseline). Plan awaits owner review.
 
+**Gaming week, executor phase 1 (2026-12-15):** Task 0 done (4b2672f), Task 1 done (72ad52a; limits still empty, need a green VM run), Task 2 script + self-tests written, VM run pending (CI `parts=soak`). Next: Phase 2 = Task 4, Task 7 (wait for the lead).
+
 (previous:) Phase 2 done on Sonnet (owner said continue, no Opus switch): docs/THREAT-MODEL.md, docs/adr/0001-0003, docs/MOUNTAIN-PLAN.md. Next: Phase 3 (P3-0 baselines first). GATE: no Guardian code (Phase 4) until the owner has read plan section 2.
 
 ## Checklist

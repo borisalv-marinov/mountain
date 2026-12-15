@@ -1,0 +1,7 @@
+# Crashes the VM suite tolerates (tests/vm/crashes.sh, tests/vm/soak.sh). Format: <executable> <cap>.
+# cap = most crashes a whole run may log for it; a dash = not recorded yet (counted, not enforced).
+# Caps are filled in only from a run where every other row was green (plan rule 7), never raised to get green.
+# B1: KDE's own File Explorer helper crashes in the VM
+/usr/libexec/kf6/kioworker -
+# Edge's exit-time abort in its Flatpak sandbox helper (zypak frees an sd-event loop during exit()); tolerated only with that journal line, see crashes.sh
+/app/extra/msedge -
