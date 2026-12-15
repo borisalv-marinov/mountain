@@ -18,8 +18,8 @@ Recipe v1 (`$schema: recipe-v1.json`, what these recipes use): `base-image` is t
 Weakness: a registry tag is mutable. Check it any time with the command below; if the digest differs, upstream re-pushed the tag.
 
 ## Not verified
-- **Plasma and kernel versions of this base are unknown.** The image layers sit on a host this session cannot reach, and the logs do not print them. The plan wants 6.7.0/6.7.1 avoided (FPS-regression reports). Read them from the next VM run (the `perf` part prints `rpm -q` rows) and write them here; if the Plasma version is 6.7.0 or 6.7.1, pick an older `stable-45.*` tag.
-- The CI build with the new tag has not run (no push yet). BlueBuild reads the OS version from the image labels, so the output tag `-45` should not change; that is expected, not proven.
+- ~~Plasma and kernel versions unknown~~ **Verified** (vm-test run 49661544538, row "base versions"): Plasma/KWin **6.8.4**, kernel **7.3.6-ogc4.1.fc45**, VERSION="45.20261207 (Kinoite)". That is not 6.7.0 or 6.7.1, so the pin stays.
+- CI build with the new tag: bluebuild run 49659032492 (head 19818c7) is green on both images, pulled the digests above, output tags still `-45`.
 
 ## Trade-off to accept (test-week measure, revisit by 2026-12-23)
 This pin is a test-week measure, not the long-term setting. It keeps the base from drifting while the burner PC is measured, but it also **stops Bazzite's security and driver updates**: the daily 06:00 build no longer picks them up by itself. Revisit it the day after burner-PC test day (test day ~2026-12-22, so by **2026-12-23**): bump to a newer tag, or move to a scheduled bump, and do not leave it frozen.
