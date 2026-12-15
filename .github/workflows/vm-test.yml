@@ -12,7 +12,7 @@ on:
         default: "300"
         type: string
       parts:
-        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot, space-separated; soak and perf run only when named). Empty: everything. A quick run never counts for a merge"
+        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot stack, space-separated; soak and perf run only when named). Empty: everything. A quick run never counts for a merge"
         default: ""
         type: string
   workflow_run: # every successful image build of main (nightlies too) and of the release branch
@@ -177,7 +177,7 @@ jobs:
           }
           # quick re-check (input parts): run only the named parts; setup, perf data, the stability rows and the shutdown always run
           part() { [ -z "${PARTS// }" ] || [[ " $PARTS " == *" $1 "* ]]; }
-          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak|perf) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
+          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak|perf|stack) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
           [ -z "${PARTS// }" ] || { [ "$GITHUB_EVENT_NAME" = schedule ] && QL="security suite" || QL="quick run"; echo "| $QL: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md; }
 
           if ! wait_ssh 600; then
@@ -1507,6 +1507,13 @@ jobs:
           BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf baseline values (for thresholds.conf) | INFO | $BL |" >> report.md
           BV=$(R "uname -r; rpm -q plasma-desktop kwin kernel-core; grep -m1 ^VERSION= /etc/os-release" | paste -sd" "); echo "| base versions (docs/BASE-PIN.md: Plasma 6.7.0 and 6.7.1 are avoided) | INFO | $BV |" >> report.md
           fi # part perf
+          if part stack; then # plan Task 5: gaming stack by test (tests/test-gaming-stack.sh); rows are recorded as they are, never core
+          R "cat > /tmp/test-gaming-stack.sh" < "$GITHUB_WORKSPACE/tests/test-gaming-stack.sh"
+          sleep 20 # the user session may still be starting its services
+          SO=$(R "$LT env MOUNTAIN_FLAVOR=$IMG bash /tmp/test-gaming-stack.sh" 2>&1 || true)
+          echo "::group::gaming stack"; echo "$SO"; echo "::endgroup::"
+          while IFS= read -r l; do case "${l%% *}" in PASS|FAIL|UNTESTED|INFO) echo "| gaming stack: $(tr '|' '/' <<<"${l#* }" | cut -c1-110) | ${l%% *} | |" >> report.md ;; esac; done <<<"$SO"
+          fi # part stack
           if part startapps; then
           # v7.1 user view: Start search typed one letter at a time (overdrawn rows show as unreadable text), every Start app opened
           # (its window must be dark like the system), then stability and tearing guards and the window census
