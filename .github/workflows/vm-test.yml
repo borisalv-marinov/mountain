@@ -38,6 +38,7 @@ jobs:
     env:
       IMG: ${{ matrix.image }}
       BRANCH: ${{ github.event.workflow_run.head_branch || github.ref_name }}
+      SOAK_CYCLES: ${{ inputs.soak_cycles || 300 }}
       PARTS: ${{ inputs.parts || (github.event_name == 'schedule' && 'security attack rollback greenboot') || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 # tests/vm: user-view checks (OCR, window census, every Start app)
@@ -1554,7 +1555,7 @@ jobs:
           fi # part startapps
           if [[ " $PARTS " == *" soak "* ]]; then # plan Task 2: only when asked for (never in the default run), detached so a dropped ssh cannot restart it
           for f in soak.sh start-apps.sh closeall.sh known-crashes.txt; do R "cat > /tmp/$f" < "$GITHUB_WORKSPACE/tests/vm/$f"; done
-          SC=${{ inputs.soak_cycles || 300 }}; [[ $SC =~ ^[0-9]+$ ]] || SC=300
+          SC=$SOAK_CYCLES; [[ $SC =~ ^[0-9]+$ ]] || SC=300
           R "$LT systemd-run --user --quiet --unit=mountain-soak -p RemainAfterExit=yes bash -c 'bash /tmp/soak.sh $SC > /tmp/soak.log 2>&1; echo rc=\$? >> /tmp/soak.log'" 
           for _ in $(seq $((SC * 12 / 60 + 30))); do sleep 60; R "grep -q '^rc=' /tmp/soak.log" && break; done
           chk "soak: $SC open/close cycles, no restart, no new crash, no fd or RAM growth" 1 "tail -12 /tmp/soak.log" 'soak: ok'
