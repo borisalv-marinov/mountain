@@ -1505,6 +1505,7 @@ jobs:
           sleep 60 # let the session settle after sign-in
           chk "perf baseline: idle numbers within tests/perf/thresholds.conf" 0 "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds.conf bash /tmp/baseline.sh" "KWIN_CPU_PCT="
           BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf baseline values (for thresholds.conf) | INFO | $BL |" >> report.md
+          BV=$(R "uname -r; rpm -q plasma-desktop kwin kernel-core; grep -m1 ^VERSION= /etc/os-release" | paste -sd" "); echo "| base versions (docs/BASE-PIN.md: Plasma 6.7.0 and 6.7.1 are avoided) | INFO | $BV |" >> report.md
           fi # part perf
           if part startapps; then
           # v7.1 user view: Start search typed one letter at a time (overdrawn rows show as unreadable text), every Start app opened
