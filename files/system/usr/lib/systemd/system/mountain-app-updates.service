@@ -5,6 +5,7 @@ Description=Mountain: update system Flatpak apps (quiet, low priority, skipped o
 Type=oneshot
 # exit 1 = skipped, not failed: offline, or NetworkManager says the connection is metered ("yes" or "yes (guessed)")
 ExecCondition=/usr/bin/sh -c 'nm-online -q -t 5 && ! nmcli -t -f GENERAL.METERED device show 2>/dev/null | grep -q ":yes"'
+ExecCondition=/usr/bin/sh -c '! find /run/user -maxdepth 2 -name mountain-playing -mmin -1 2>/dev/null | grep -q .' # a game is running: skipped, tried again later
 ExecStart=/usr/bin/flatpak update --system --noninteractive -y
 TimeoutStartSec=1h
 Nice=19

@@ -4,6 +4,8 @@ RequiresMountsFor=/var/home
 
 [Service]
 Type=oneshot
+# exit 1 = skipped, not failed: Game Mode says a game is running (flag in /run/user/*, fresh < 1 min); the timer tries again later. Only the timer's run: "Save a version now" is not held back
+ExecCondition=/usr/bin/sh -c '[ "$$TRIGGER_UNIT" = mountain-snapshot.timer ] || exit 0; ! find /run/user -maxdepth 2 -name mountain-playing -mmin -1 2>/dev/null | grep -q .'
 ExecStart=/usr/libexec/mountain-snapshot
 Nice=19
 IOSchedulingClass=idle

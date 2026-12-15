@@ -6,10 +6,11 @@
 set -uo pipefail
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/mountain-gamemode # "off" when you turned it off
 saved=${XDG_RUNTIME_DIR:-/tmp}/mountain-gamemode.saved     # your power mode from before the game
+flag=${XDG_RUNTIME_DIR:-/tmp}/mountain-playing         # fresh (touched every round) while a game runs: Mountain's timers (snapshots, app and virus-definition updates) skip their run
 ppc=${MOUNTAIN_PPC:-powerprofilesctl}
 enabled() { [[ $(cat "$conf" 2>/dev/null) != off ]]; }
 playing() { pgrep -u "$UID" -f 'SteamLaunch AppId=[1-9]' >/dev/null || pgrep -u "$UID" -x '(wineserver|gamescope|gamescope-wl)' >/dev/null; }
-restore() { [[ -f $saved ]] || return 0; $ppc set "$(cat "$saved")" 2>/dev/null || $ppc set balanced; rm -f "$saved"; }
+restore() { rm -f "$flag"; [[ -f $saved ]] || return 0; $ppc set "$(cat "$saved")" 2>/dev/null || $ppc set balanced; rm -f "$saved"; }
 say() { notify-send -a "Game Mode" -i input-gamepad "Game Mode" "$1" 2>/dev/null || true; }
 
 case ${1:-status} in
@@ -17,6 +18,7 @@ case ${1:-status} in
     restore # a watcher that stopped mid-game left full power on
     while :; do
       if enabled && playing; then
+        touch "$flag"
         [[ -f $saved ]] || { m=$($ppc get 2>/dev/null) && [[ -n $m ]] && echo "$m" > "$saved" && $ppc set performance; }
       else restore; fi
       [[ -n ${MOUNTAIN_GAMEMODE_ONCE:-} ]] && break # tests: one round

@@ -8,6 +8,8 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 # the real download is mountain-virus-definitions.service (also started by Update definitions and Scan now)
+# exit 1 = skipped, not failed: Game Mode says a game is running (flag in /run/user/*, fresh < 1 min); the timer tries again later
+ExecCondition=/usr/bin/sh -c '! find /run/user -maxdepth 2 -name mountain-playing -mmin -1 2>/dev/null | grep -q .'
 ExecStart=/usr/bin/systemctl start mountain-virus-definitions.service
 # offline at first boot: try again in half an hour
 Restart=on-failure

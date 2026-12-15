@@ -18,4 +18,28 @@ run watch; ok '[[ $(cat "$T/mode") == power-saver ]]' "Game Mode off: no change 
 run on >/dev/null; run watch; ok '[[ $(cat "$T/mode") == performance ]]' "back on: full power"
 run off >/dev/null; ok '[[ $(cat "$T/mode") == power-saver ]]' "turning off mid-game gives the mode back"
 kill $g; wait $g 2>/dev/null
+# Task 7: the flag file other timers read. Created (and touched every round) while a game runs and Game Mode is on, gone when it ends or after a restart
+F=$T/mountain-playing; rm -f "$F"; echo power-saver > "$T/mode"; rm -f "$T/mountain-gamemode.saved"
+"$T/wineserver" & g=$!; sleep 0.3
+run watch; ok '[[ -e $F ]]' "game running: the playing flag exists"
+run off >/dev/null; ok '[[ ! -e $F ]]' "Game Mode turned off: the flag is gone"
+run on >/dev/null; run watch; kill $g; wait $g 2>/dev/null
+run watch; ok '[[ ! -e $F && $(cat "$T/mode") == power-saver ]]' "game over: flag removed and the user's mode is back (never left on performance)"
+# watcher killed mid-game, then restarted (also after sleep/wake): saved mode and flag are cleaned up at start
+echo performance > "$T/mode"; echo balanced > "$T/mountain-gamemode.saved"; touch "$F"
+run watch; ok '[[ $(cat "$T/mode") == balanced && ! -e $F && ! -e $T/mountain-gamemode.saved ]]' "restart after a crash or wake: the user's mode is restored, flag removed"
+# the three timers' units skip while the flag is fresh (< 1 min) and run when it is old or missing
+U=$(dirname "$S")/../lib/systemd/system
+for u in mountain-snapshot mountain-app-updates mountain-virus-definitions-auto; do
+  c=$(grep '^ExecCondition=.*mountain-playing' "$U/$u.service" | head -1 | sed "s/^ExecCondition=//; s|/run/user|$T/ru|; s/\\$\\$/\$/g")
+  mkdir -p "$T/ru/1000"; rm -f "$T/ru/1000/mountain-playing"
+  ok "[[ -n \$c ]] && TRIGGER_UNIT=$u.timer eval \"\$c\"" "$u: no game, the timer's run goes ahead"
+  touch "$T/ru/1000/mountain-playing"
+  ok "[[ -n \$c ]] && ! TRIGGER_UNIT=$u.timer eval \"\$c\"" "$u: game running, the timer's run is skipped"
+  touch -d '5 minutes ago' "$T/ru/1000/mountain-playing"
+  ok "[[ -n \$c ]] && TRIGGER_UNIT=$u.timer eval \"\$c\"" "$u: a stale flag (watcher died) does not block it for ever"
+done
+touch "$T/ru/1000/mountain-playing"
+c=$(grep '^ExecCondition=.*mountain-playing' "$U/mountain-snapshot.service" | sed "s/^ExecCondition=//; s|/run/user|$T/ru|; s/\\$\\$/\$/g")
+ok '[[ -n $c ]] && TRIGGER_UNIT= eval "$c"' "Save a version now (not started by the timer) still works during a game"
 rm -rf "$T"; exit $rc
