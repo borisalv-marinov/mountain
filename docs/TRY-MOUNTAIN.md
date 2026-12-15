@@ -1,3 +1,5 @@
+> **Note (30 November 2026):** "New in v5.1" and "New in v3" are old test lists, and some lines no longer match (for example, the low-disk warning is now on). Old demo links expire. Current problems: [Problems and Bugs](../PROBLEMS-AND-BUGS.md).
+
 # Try Mountain in your browser
 
 You can use the Mountain desktop from any web browser, with nothing to install.

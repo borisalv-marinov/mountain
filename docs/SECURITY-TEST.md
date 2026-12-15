@@ -1,3 +1,5 @@
+> **Old test table (v6):** it was not redone row by row. Its archive row says FAIL, but the note at the bottom says this was fixed in v7.2. The latest nightly security run (30 November 2026) passed. Open problems: [Problems and Bugs](../PROBLEMS-AND-BUGS.md).
+
 # Mountain v6 attack test (red team)
 
 Run inside the vm-test VM only (the owner's own system, authorized). Every attack is a step in

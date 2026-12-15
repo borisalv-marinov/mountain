@@ -6,6 +6,10 @@ Paste the **Session prompt** below at the start of every new Claude Code session
 
 ---
 
+Current open problems: [Problems and Bugs](../PROBLEMS-AND-BUGS.md). **The installer is on hold** until the owner says the OS is done. Do not use the session prompt below without those two rules.
+
+---
+
 ## Session prompt
 
 ```

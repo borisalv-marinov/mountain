@@ -1,3 +1,5 @@
+> **Snapshot of 24–25 November.** For what is open now, see [Problems and Bugs](../../PROBLEMS-AND-BUGS.md). The installer is on hold (owner, 30 November).
+
 # Mountain readiness audit — 24 Nov 2026
 
 Read-only audit of `main` at **af6f1d7** (v7.5 merged). Nothing was changed, built or merged.

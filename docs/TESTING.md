@@ -1,3 +1,5 @@
+> **Old record:** the "Progress" ticks and "Task" notes are from the first build phases (for example, updates no longer use `uupd.timer`). Today the main proof is the automatic `vm-test`. Open problems: [Problems and Bugs](../PROBLEMS-AND-BUGS.md).
+
 # Mountain testing guide
 
 ## How to test a new build
