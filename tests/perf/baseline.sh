@@ -14,12 +14,15 @@ parse_used_mb() { awk '/^Mem:/{print $3}' <<<"$1"; }
 parse_swap_used_mb() { awk '/^Swap:/{print $3}' <<<"$1"; }
 kb_to_mb() { echo $(( ${1:-0} / 1024 )); }
 count_lines() { grep -c . || true; }
-check_limits() { # check_limits FILE KEY=value... -> prints one FAIL line per value above MAX_<KEY>; returns 1 if any
-  local f=$1 bad=0 kv k v max; shift
+check_limits() { # check_limits FILE KEY=value... -> prints one FAIL line per value above MAX_<KEY> (returns 1 if any) and one WARN line per value above WARN_<KEY> (never fails)
+  local f=$1 bad=0 kv k v max warn; shift
   # shellcheck disable=SC1090
   for kv in "$@"; do k=${kv%%=*}; v=${kv#*=}
+    [[ -n $v ]] || continue
+    warn=$(sed -n "s/^WARN_$k=//p" "$f" 2>/dev/null | head -1) # WARN_<KEY>: printed when above, never red
+    [[ -n $warn ]] && awk -v v="$v" -v m="$warn" 'BEGIN{exit !(v+0>m+0)}' && echo "WARN $k=$v is above the record-only limit $warn"
     max=$(sed -n "s/^MAX_$k=//p" "$f" 2>/dev/null | head -1)
-    [[ -n $max && -n $v ]] || continue
+    [[ -n $max ]] || continue
     awk -v v="$v" -v m="$max" 'BEGIN{exit !(v+0>m+0)}' && { echo "FAIL $k=$v is above the limit $max"; bad=1; }
   done
   return $bad

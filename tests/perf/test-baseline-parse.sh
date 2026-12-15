@@ -24,5 +24,10 @@ check_limits "$T" BOOT_S=59 IDLE_RAM_MB=1999 >/dev/null; eq "within limits" "$?"
 check_limits "$T" BOOT_S=61 IDLE_RAM_MB=100 >/dev/null; eq "boot over limit" "$?" 1
 check_limits "$T" KWIN_CPU_PCT=99 >/dev/null; eq "no limit set: not checked" "$?" 0
 check_limits "$T" BOOT_S= >/dev/null; eq "empty value: not checked" "$?" 0
+printf 'MAX_IDLE_RAM_MB=2000\nWARN_BOOT_S=20\nWARN_KWIN_CPU_PCT=10\n' > "$T"
+o=$(check_limits "$T" BOOT_S=99 KWIN_CPU_PCT=50 IDLE_RAM_MB=100); eq "warn-only limits never fail" "$?" 0
+grep -q 'WARN BOOT_S=99' <<<"$o" && grep -q 'WARN KWIN_CPU_PCT=50' <<<"$o"; eq "warn-only limits are printed" "$?" 0
+o=$(check_limits "$T" BOOT_S=5 KWIN_CPU_PCT=1); eq "warn-only within limit: quiet" "$(grep -c WARN <<<"$o")" 0
+check_limits "$T" BOOT_S=99 IDLE_RAM_MB=2001 >/dev/null; eq "warn-only does not hide an enforced limit" "$?" 1
 rm -f "$T"
 (( bad )) && { echo "baseline parse test: FAILED"; exit 1; }; echo "baseline parse test: ok"
