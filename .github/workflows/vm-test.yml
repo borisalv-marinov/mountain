@@ -12,7 +12,7 @@ on:
         default: "300"
         type: string
       parts:
-        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot stack, space-separated; soak and perf run only when named). Empty: everything. A quick run never counts for a merge"
+        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot stack display, space-separated; soak and perf run only when named). Empty: everything. A quick run never counts for a merge"
         default: ""
         type: string
   workflow_run: # every successful image build of main (nightlies too) and of the release branch
@@ -177,7 +177,7 @@ jobs:
           }
           # quick re-check (input parts): run only the named parts; setup, perf data, the stability rows and the shutdown always run
           part() { [ -z "${PARTS// }" ] || [[ " $PARTS " == *" $1 "* ]]; }
-          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak|perf|stack) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
+          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak|perf|stack|display) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
           [ -z "${PARTS// }" ] || { [ "$GITHUB_EVENT_NAME" = schedule ] && QL="security suite" || QL="quick run"; echo "| $QL: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md; }
 
           if ! wait_ssh 600; then
@@ -1514,6 +1514,13 @@ jobs:
           echo "::group::gaming stack"; echo "$SO"; echo "::endgroup::"
           while IFS= read -r l; do case "${l%% *}" in PASS|FAIL|UNTESTED|INFO) echo "| gaming stack: $(tr '|' '/' <<<"${l#* }" | cut -c1-110) | ${l%% *} | |" >> report.md ;; esac; done <<<"$SO"
           fi # part stack
+          if part display; then # plan Task 6: Wayland, tearing, atomic modesetting, lite-mode profiles and glass toggle without a KWin restart
+          R "cat > /tmp/display-config.sh" < "$GITHUB_WORKSPACE/tests/vm/display-config.sh"
+          sleep 20 # the user session may still be starting its services
+          DO=$(R "$LT bash /tmp/display-config.sh" 2>&1 || true)
+          echo "::group::display config"; echo "$DO"; echo "::endgroup::"
+          while IFS= read -r l; do case "${l%% *}" in PASS|FAIL|UNTESTED|INFO) echo "| display: $(tr '|' '/' <<<"${l#* }" | cut -c1-110) | ${l%% *} | |" >> report.md ;; esac; done <<<"$DO"
+          fi # part display
           if part startapps; then
           # v7.1 user view: Start search typed one letter at a time (overdrawn rows show as unreadable text), every Start app opened
           # (its window must be dark like the system), then stability and tearing guards and the window census

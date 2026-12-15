@@ -29,6 +29,8 @@ jobs:
         run: bash tests/check-image-static.sh
       - name: Test lite mode
         run: bash tests/test-lite-mode.sh
+      - name: Test the gaming stack check and the display config rows (fake commands)
+        run: bash tests/test-gaming-stack-selftest.sh && bash tests/vm/test-display-config.sh && bash tests/perf/test-baseline-parse.sh
       - name: Test first-login setup
         run: bash tests/test-user-setup.sh
       - name: Test AI launcher
