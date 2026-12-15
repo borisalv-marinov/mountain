@@ -21,11 +21,16 @@ Weakness: a registry tag is mutable. Check it any time with the command below; i
 - **Plasma and kernel versions of this base are unknown.** The image layers sit on a host this session cannot reach, and the logs do not print them. The plan wants 6.7.0/6.7.1 avoided (FPS-regression reports). Read them from the next VM run (the `perf` part prints `rpm -q` rows) and write them here; if the Plasma version is 6.7.0 or 6.7.1, pick an older `stable-45.*` tag.
 - The CI build with the new tag has not run (no push yet). BlueBuild reads the OS version from the image labels, so the output tag `-45` should not change; that is expected, not proven.
 
-## Trade-off to accept
-With a pin the daily 06:00 build no longer picks up Bazzite's security and driver updates by itself. Until burner day this is intended (nothing may drift). After burner day: bump on purpose, weekly at most:
-1. Find a candidate: list the tags of `ghcr.io/ublue-os/bazzite` with any registry client and take the newest `stable-45.YYYYMMDD` tag whose digest you checked (command below).
-2. Change `image-version` in **both** recipes to it (the static check requires equal pins), update the digest comments and the table above.
-3. Push; the full vm-test must be green before the bump goes to `main`.
+## Trade-off to accept (test-week measure, revisit by 2026-12-23)
+This pin is a test-week measure, not the long-term setting. It keeps the base from drifting while the burner PC is measured, but it also **stops Bazzite's security and driver updates**: the daily 06:00 build no longer picks them up by itself. Revisit it the day after burner-PC test day (test day ~2026-12-22, so by **2026-12-23**): bump to a newer tag, or move to a scheduled bump, and do not leave it frozen.
+
+Bump (do it for both recipes in one commit; the static check requires equal pins):
+```
+NEW=stable-45.YYYYMMDD   # a tag whose digest you checked with the command below
+sed -i "s/^image-version: .*/image-version: $NEW/" recipes/recipe.yml recipes/recipe-nvidia.yml
+bash tests/check-image-static.sh
+```
+Then update the digests in the table above and in the comment above `image-version` in each recipe, push, and let the full vm-test run green before the bump goes to `main`.
 
 ## Check a digest
 ```
