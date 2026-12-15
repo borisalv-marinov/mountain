@@ -30,7 +30,7 @@ echo performance > "$T/mode"; echo balanced > "$T/mountain-gamemode.saved"; touc
 run watch; ok '[[ $(cat "$T/mode") == balanced && ! -e $F && ! -e $T/mountain-gamemode.saved ]]' "restart after a crash or wake: the user's mode is restored, flag removed"
 # the three timers' units skip while the flag is fresh (< 1 min) and run when it is old or missing
 U=$(dirname "$S")/../lib/systemd/system
-for u in mountain-snapshot mountain-app-updates mountain-virus-definitions-auto; do
+for u in mountain-snapshot mountain-app-updates; do
   c=$(grep '^ExecCondition=.*mountain-playing' "$U/$u.service" | head -1 | sed "s/^ExecCondition=//; s|/run/user|$T/ru|; s/\\$\\$/\$/g")
   mkdir -p "$T/ru/1000"; rm -f "$T/ru/1000/mountain-playing"
   ok "[[ -n \$c ]] && TRIGGER_UNIT=$u.timer eval \"\$c\"" "$u: no game, the timer's run goes ahead"
@@ -39,6 +39,8 @@ for u in mountain-snapshot mountain-app-updates mountain-virus-definitions-auto;
   touch -d '5 minutes ago' "$T/ru/1000/mountain-playing"
   ok "[[ -n \$c ]] && TRIGGER_UNIT=$u.timer eval \"\$c\"" "$u: a stale flag (watcher died) does not block it for ever"
 done
+# the flag is user-writable: virus-definition updates must NOT depend on it (a program of the user could pause them for ever)
+ok '! grep -q mountain-playing "$U/mountain-virus-definitions-auto.service"' "virus definition updates never wait for a game (the flag can be faked by any user program)"
 touch "$T/ru/1000/mountain-playing"
 c=$(grep '^ExecCondition=.*mountain-playing' "$U/mountain-snapshot.service" | sed "s/^ExecCondition=//; s|/run/user|$T/ru|; s/\\$\\$/\$/g")
 ok '[[ -n $c ]] && TRIGGER_UNIT= eval "$c"' "Save a version now (not started by the timer) still works during a game"
