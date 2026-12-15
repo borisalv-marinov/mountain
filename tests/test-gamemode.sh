@@ -19,6 +19,7 @@ run on >/dev/null; run watch; ok '[[ $(cat "$T/mode") == performance ]]' "back o
 run off >/dev/null; ok '[[ $(cat "$T/mode") == power-saver ]]' "turning off mid-game gives the mode back"
 kill $g; wait $g 2>/dev/null
 # Task 7: the flag file other timers read. Created (and touched every round) while a game runs and Game Mode is on, gone when it ends or after a restart
+run on >/dev/null # the rows above left Game Mode off
 F=$T/mountain-playing; rm -f "$F"; echo power-saver > "$T/mode"; rm -f "$T/mountain-gamemode.saved"
 "$T/wineserver" & g=$!; sleep 0.3
 run watch; ok '[[ -e $F ]]' "game running: the playing flag exists"
