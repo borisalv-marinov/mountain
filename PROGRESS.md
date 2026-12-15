@@ -3,7 +3,9 @@
 After /clear: read this file and docs/SKILLS-PLAYBOOK.md, then continue. Branch: `mountain-rework` (cut from v76-iso, 2026-12-09).
 
 ## Current step
-Phase 2 done on Sonnet (owner said continue, no Opus switch): docs/THREAT-MODEL.md, docs/adr/0001-0003, docs/MOUNTAIN-PLAN.md. Next: Phase 3 (P3-0 baselines first). GATE: no Guardian code (Phase 4) until the owner has read plan section 2.
+**2026-12-15 override:** owner switched to a 1-week gaming-readiness push (burner PC test in ~7 days, VM only until then). Plan: docs/superpowers/plans/2026-12-15-gaming-readiness.md, spec beside it in specs/. Guardian (Phase 4) parked. Next: Task 1 (perf baseline). Plan awaits owner review.
+
+(previous:) Phase 2 done on Sonnet (owner said continue, no Opus switch): docs/THREAT-MODEL.md, docs/adr/0001-0003, docs/MOUNTAIN-PLAN.md. Next: Phase 3 (P3-0 baselines first). GATE: no Guardian code (Phase 4) until the owner has read plan section 2.
 
 ## Checklist
 - [x] Branch `mountain-rework` created (never touch main, no force-push, no merge)
