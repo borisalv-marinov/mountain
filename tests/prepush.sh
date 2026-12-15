@@ -29,6 +29,8 @@ done
 # the same static image rules the lint job runs (phases 41+ in repo mode, notify-send -a, kwinrulesrc, units named in the recipe exist, shell syntax)
 bash tests/check-image-static.sh >/tmp/static.$$ 2>&1 || { tail -6 /tmp/static.$$; fail "static image rules (tests/check-image-static.sh)"; }; rm -f /tmp/static.$$
 
+bash tests/test-ui-backend-contract.sh >/tmp/uibc.$$ 2>&1 || { grep FAIL /tmp/uibc.$$ | head -4; fail "UI-backend contract (tests/test-ui-backend-contract.sh)"; }; rm -f /tmp/uibc.$$
+
 python3 tools/po2mo.py >/dev/null 2>&1; git diff --quiet -- '*.mo' || fail "a .mo is out of date with its .po: run python3 tools/po2mo.py and commit the .mo"
 node try/keysym.test.mjs >/dev/null 2>&1 || fail "try/keysym.test.mjs"
 
