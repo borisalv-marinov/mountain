@@ -4,7 +4,8 @@ name: mountain
 description: Mountain - light, stable OS for gaming, cloud gaming and coding
 
 base-image: ghcr.io/ublue-os/bazzite
-image-version: stable
+# Pinned (docs/BASE-PIN.md): dated tag, digest sha256:c26449834016a830bd5531fdb96b100d709752b180012d941569bf778593a27f on 2026-12-15. Bump by hand.
+image-version: stable-45.20261207
 
 modules:
   - from-file: common.yml

@@ -5,6 +5,7 @@
 #   1. every image-check phase that is repo-aware (41 and later: they read $MOUNTAIN_ROOT);
 #   2. repo-side versions of in-image rules the older phases only check with absolute paths;
 #   3. every Mountain unit named in the recipe exists, every timer has its service.
+#   4. both recipes pin the Bazzite base to the same dated tag.
 # shortcut: phases 0-40 read /usr and /etc directly (rpm, systemctl, installed files) and still run only inside the image;
 # make a phase repo-aware by prefixing its paths with ${MOUNTAIN_ROOT:-}, then it is picked up here by raising FIRST below.
 set -uo pipefail
@@ -49,6 +50,15 @@ done
 for t in $X/usr/lib/systemd/system/*.timer; do
   [[ -f ${t%.timer}.service ]] || fail "timer without a service: ${t##*/}"
 done
+
+# 4. the Bazzite base is pinned (plan Task 3, #72): image-version is a dated tag (stable-45.20261207), never a moving one (stable, latest, 45).
+# Recipe v1 takes a tag here, not a digest (BlueBuild docs: "image-version: Base image tag"). Bump it by hand, see docs/BASE-PIN.md.
+for r in recipes/recipe.yml recipes/recipe-nvidia.yml; do
+  v=$(sed -n 's/^image-version:[[:space:]]*//p' "$r" | tr -d "\"' \r")
+  [[ $v =~ ^[a-z]+-[0-9]+\.[0-9]{8}(\.[0-9]+)?$ ]] || fail "$r: image-version '$v' is not a dated tag (want e.g. stable-45.20261207), see docs/BASE-PIN.md"
+done
+a=$(sed -n 's/^image-version:[[:space:]]*//p' recipes/recipe.yml); b=$(sed -n 's/^image-version:[[:space:]]*//p' recipes/recipe-nvidia.yml)
+[[ $a == "$b" ]] || fail "recipe.yml and recipe-nvidia.yml pin different base versions ($a vs $b)"
 
 (( bad )) && { echo "STATIC IMAGE RULES FAILED"; exit 1; }
 echo "static image rules ok"
