@@ -12,7 +12,7 @@ on:
         default: "300"
         type: string
       parts:
-        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot, space-separated; soak runs only when named). Empty: everything. A quick run never counts for a merge"
+        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot, space-separated; soak and perf run only when named). Empty: everything. A quick run never counts for a merge"
         default: ""
         type: string
   workflow_run: # every successful image build of main (nightlies too) and of the release branch
@@ -177,7 +177,7 @@ jobs:
           }
           # quick re-check (input parts): run only the named parts; setup, perf data, the stability rows and the shutdown always run
           part() { [ -z "${PARTS// }" ] || [[ " $PARTS " == *" $1 "* ]]; }
-          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
+          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak|perf) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
           [ -z "${PARTS// }" ] || { [ "$GITHUB_EVENT_NAME" = schedule ] && QL="security suite" || QL="quick run"; echo "| $QL: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md; }
 
           if ! wait_ssh 600; then
@@ -1500,6 +1500,12 @@ jobs:
           R "cat /run/hwsim/log 2>/dev/null" > hwsim-log.txt 2>&1 || true
           fi # part hardware
 
+          if [[ " $PARTS " == *" perf "* ]]; then # plan Task 1: idle baseline on its own (only when named; the gui part runs the same rows in a full run)
+          R "cat > /tmp/baseline.sh" < "$GITHUB_WORKSPACE/tests/perf/baseline.sh"; R "cat > /tmp/thresholds.conf" < "$GITHUB_WORKSPACE/tests/perf/thresholds.conf"
+          sleep 60 # let the session settle after sign-in
+          chk "perf baseline: idle numbers within tests/perf/thresholds.conf" 0 "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds.conf bash /tmp/baseline.sh" "KWIN_CPU_PCT="
+          BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf baseline values (for thresholds.conf) | INFO | $BL |" >> report.md
+          fi # part perf
           if part startapps; then
           # v7.1 user view: Start search typed one letter at a time (overdrawn rows show as unreadable text), every Start app opened
           # (its window must be dark like the system), then stability and tearing guards and the window census
@@ -1548,7 +1554,7 @@ jobs:
           touch perf/every-alias.txt
           echo "| Start apps: each judged by its own window | $(grep -qvE "^($EVERY_ALIAS)$" perf/every-alias.txt && echo FAIL || echo PASS) | other window judged: $(grep -vE "^($EVERY_ALIAS)$" perf/every-alias.txt | paste -sd' ') |" >> report.md
           # plan Task 1 work-day row: Edge, VS Code, Discord, Vesktop together (RAM, swap, zram); INFO only, no limit
-          R "cat > /tmp/work-day.sh" < "$GITHUB_WORKSPACE/tests/vm/work-day.sh"
+          R "cat > /tmp/work-day.sh" < "$GITHUB_WORKSPACE/tests/vm/work-day.sh"; R "cat > /tmp/baseline.sh" < "$GITHUB_WORKSPACE/tests/perf/baseline.sh" # a quick run without the gui part never copied it (vm-test 49577662127)
           chk "perf work day: four apps open together (RAM, swap, zram)" 2 "$LT bash /tmp/work-day.sh 45; $LT bash /tmp/baseline.sh --work" "WORK_RAM_MB="
           WD=$(R "$LT bash /tmp/baseline.sh --work" | paste -sd" "); echo "| perf work day values | INFO | $WD |" >> report.md
           R "$LT bash /tmp/closeall.sh" >/dev/null 2>&1; R "$LT flatpak kill com.microsoft.Edge; $LT flatpak kill com.discordapp.Discord; $LT flatpak kill dev.vencord.Vesktop; pkill -u looktest -x code" >/dev/null 2>&1; sleep 3
@@ -1559,7 +1565,7 @@ jobs:
           R "$LT systemd-run --user --quiet --unit=mountain-soak -p RemainAfterExit=yes bash -c 'bash /tmp/soak.sh $SC > /tmp/soak.log 2>&1; echo rc=\$? >> /tmp/soak.log'" 
           for _ in $(seq $((SC * 12 / 60 + 30))); do sleep 60; R "grep -q '^rc=' /tmp/soak.log" && break; done
           chk "soak: $SC open/close cycles, no restart, no new crash, no fd or RAM growth" 1 "tail -12 /tmp/soak.log" 'soak: ok'
-          R "cat /tmp/soak.log" > perf/soak.log 2>&1 || true
+          R "cat /tmp/soak.log" > perf/soak.log 2>&1 || true; echo "::group::soak.log"; tail -40 perf/soak.log; echo "::endgroup::" # the artifact is not always reachable; the job log is
           fi # part soak
           if part redraw; then
           # v7.4 item 2 (owner test): Firefox stopped repainting and Settings text overlapped until scrolled. Is it Mountain's (blur / glass) or the VM's software rendering?
@@ -1744,6 +1750,7 @@ jobs:
           else echo "| shutdown | FAIL | still running after 180 s |" >> report.md; CORE_FAIL=1; fi
 
           cat report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "::group::report.md"; cat report.md; echo "::endgroup::" # readable through the job log when the artifact is not
           if [ "$CORE_FAIL" = 1 ]; then echo "::error::core check failed"; exit 1; fi
           if grep -q '| FAIL |' report.md; then echo "::error::$(grep -c '| FAIL |' report.md) check(s) failed"; exit 1; fi
       - name: User-view checks (read the screen like a person)
