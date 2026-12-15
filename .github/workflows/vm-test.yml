@@ -38,7 +38,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 # tests/vm: user-view checks (OCR, window census, every Start app)
         with:
-          sparse-checkout: tests/vm
+          sparse-checkout: |
+            tests/vm
+            tests/perf
       - name: Enable KVM and install tools
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -881,6 +883,10 @@ jobs:
           echo "| UI cost start menu open | INFO | $UIC_MENU |" >> report.md
           PS_RSS=$(echo "$UIC_IDLE" | grep -o 'plasmashell cpu=[0-9.]*% rss=[0-9]*' | grep -o '[0-9]*$')
           echo "| plasmashell idle RSS | INFO | ${PS_RSS} MB |" >> report.md
+          # plan Task 1: idle baseline (tests/perf/baseline.sh) against tests/perf/thresholds.conf; a limit is only set from a green run, so an empty file records only
+          R "cat > /tmp/baseline.sh" < "$GITHUB_WORKSPACE/tests/perf/baseline.sh"; R "cat > /tmp/thresholds.conf" < "$GITHUB_WORKSPACE/tests/perf/thresholds.conf"
+          chk "perf baseline: idle numbers within tests/perf/thresholds.conf" 0 "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds.conf bash /tmp/baseline.sh" "KWIN_CPU_PCT="
+          BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf baseline values (for thresholds.conf) | INFO | $BL |" >> report.md
 
           # app open time: QMP-free launch, ms until the first changed frame (cold, then warm)
           opent "File Explorer" dolphin dolphin
@@ -1536,6 +1542,11 @@ jobs:
           EVERY_ALIAS='btrfs-assistant=org.kde.polkit-kde-authentication-agent-1|mountain-node=org.kde.konsole|mountain-python=org.kde.konsole|org.gnome.DiskUtility=gnome-disks|org.mountain.(protection|run|security|settings)=org.kde.plasmawindowed|webapp-manager=webapp-manager.py|org.onlyoffice.desktopeditors=ONLYOFFICE'
           touch perf/every-alias.txt
           echo "| Start apps: each judged by its own window | $(grep -qvE "^($EVERY_ALIAS)$" perf/every-alias.txt && echo FAIL || echo PASS) | other window judged: $(grep -vE "^($EVERY_ALIAS)$" perf/every-alias.txt | paste -sd' ') |" >> report.md
+          # plan Task 1 work-day row: Edge, VS Code, Discord, Vesktop together (RAM, swap, zram); INFO only, no limit
+          R "cat > /tmp/work-day.sh" < "$GITHUB_WORKSPACE/tests/vm/work-day.sh"
+          chk "perf work day: four apps open together (RAM, swap, zram)" 2 "$LT bash /tmp/work-day.sh 45; $LT bash /tmp/baseline.sh --work" "WORK_RAM_MB="
+          WD=$(R "$LT bash /tmp/baseline.sh --work" | paste -sd" "); echo "| perf work day values | INFO | $WD |" >> report.md
+          R "$LT bash /tmp/closeall.sh" >/dev/null 2>&1; R "$LT flatpak kill com.microsoft.Edge; $LT flatpak kill com.discordapp.Discord; $LT flatpak kill dev.vencord.Vesktop; pkill -u looktest -x code" >/dev/null 2>&1; sleep 3
           fi # part startapps
           if part redraw; then
           # v7.4 item 2 (owner test): Firefox stopped repainting and Settings text overlapped until scrolled. Is it Mountain's (blur / glass) or the VM's software rendering?

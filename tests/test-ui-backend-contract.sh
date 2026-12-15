@@ -6,7 +6,7 @@
 #   bash tests/test-ui-backend-contract.sh --write  -> also regenerates docs/UI-BACKEND-CONTRACT.md
 # Untested commands are listed as GAP (informational, exit 0): recorded today, fixed later, never hidden.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 LIBEXEC=files/system/usr/libexec
 mapfile -d '' -t SRC < <(git ls-files -z -- '*.qml' '*.desktop' '*.service' 2>/dev/null)
 [[ ${#SRC[@]} -gt 0 ]] || { echo "FAIL: no source files found"; exit 1; }
