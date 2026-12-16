@@ -1535,7 +1535,9 @@ jobs:
           if awk -v d="$DIFF" 'BEGIN{exit !(d>0.02)}'; then echo "| overview: the screen changes after invokeShortcut Overview | PASS | mean difference $DIFF |" >> report.md
           else echo "| overview: the screen changes after invokeShortcut Overview | FAIL | mean difference ${DIFF:-none} (need > 0.02) |" >> report.md; fi
           R "$LT $KGA org.kde.kglobalaccel.Component.invokeShortcut string:Overview" >/dev/null 2>&1; sleep 2
-          BO=$(R "$LT WAYLAND_DISPLAY=wayland-0 bash /tmp/burner.sh --animation-probe --profiles --seconds 8 --out /tmp/burner.txt" 2>&1 || true); echo "::group::burner report run output"; echo "$BO"; echo "::endgroup::"
+          SE=$(R "$LT systemctl --user show-environment" 2>&1 | grep -E '^(WAYLAND_DISPLAY|DISPLAY|XAUTHORITY|QT_QPA_PLATFORM|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP)=' | paste -sd' ') # the real session environment, as the app menu would give it
+          echo "session environment used for the report: $SE"
+          BO=$(R "$LT $SE bash /tmp/burner.sh --animation-probe --profiles --seconds 8 --out /tmp/burner.txt" 2>&1 || true); echo "::group::burner report run output"; echo "$BO"; echo "::endgroup::"
           BR=$(R "cat /tmp/burner.txt" 2>/dev/null || true); echo "::group::burner report"; echo "$BR"; echo "::endgroup::"
           for sct in SESSION KWIN GPU DECODE POWER CRASHES JOURNAL_ERRORS PERF ANIMATION_PROBE; do grep -q "^== $sct ==$" <<<"$BR" && r=PASS || r=FAIL; echo "| burner report: section $sct | $r | |" >> report.md; done
           while IFS= read -r l; do echo "| burner report: $(tr '|' '/' <<<"$l" | cut -c1-200) | INFO | |" >> report.md; done < <(grep -E '^(PROBE|driver_in_use|vulkan_driver|decode_|BOOT_S|IDLE_RAM_MB)' <<<"$BR")
