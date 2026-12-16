@@ -79,6 +79,7 @@ Do not read `KWIN_CPU_PCT` in PERF as a measurement of the animation work: it is
 - [ ] `scx_loader` (the scheduler) helps or not: only "active" is checked, not frame times.
 - [ ] Steam launches a game; Wine/Proton games start (`reaper` wrapper survives Active Protection scans: untested).
 - [ ] Controller, sleep/wake, testufo, a 10-minute cloud stream on both systems.
+- [ ] Moonlight: open it. The message "No functioning hardware accelerated video decoder was detected" must **not** appear. In the VM it always does (no decoder there; the VM screen check expects it), so on the RX 570 it is the quick sign that video decoding works. If it appears, decoding is not working: read the report's DECODE section. Streaming itself is untested.
 - [ ] Steam Link / Steam Remote Play: unknown on this image (`docs/CLOUD-GAMING.md`).
 - [ ] The `mountain-nvidia` image has had **zero** gaming-stack rows (every row UNTESTED). The burner PC is AMD, so this does not block the day.
 - [ ] The report contains journal errors and crash lists: read it before sharing it.
