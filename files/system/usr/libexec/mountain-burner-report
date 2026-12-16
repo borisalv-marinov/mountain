@@ -106,8 +106,8 @@ probe() { # NAME SECONDS
   end=$(( $(date +%s) + n ))
   ( while (( $(date +%s) < end )); do # the driver: Overview in and out, then one window open and closed
       overview_toggle && echo T >> "$tmp.ev"; sleep 1; overview_toggle; sleep 0.5
-      if command -v "$app" >/dev/null 2>&1; then "$app" >/dev/null 2>&1 & p=$!; sleep 1.5; if kill -0 "$p" 2>/dev/null; then echo W >> "$tmp.ev"; fi; kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; fi # a window counts only if the app was still alive after 1.5 s
-    done ) &
+      if command -v "$app" >/dev/null 2>&1; then "$app" >/dev/null 2>&1 3>&- & p=$!; sleep 1.5; if kill -0 "$p" 2>/dev/null; then echo W >> "$tmp.ev"; fi; kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; fi # a window counts only if the app was still alive after 1.5 s
+    done ) 3>&- & # 3>&-: nothing the driver starts may inherit the terminal pipe, or a helper the app leaves behind keeps the caller waiting
   local drv=$! t0 i0 t1 i1 k0 k1 g
   read -r t0 i0 < <(total_cpu); k0=$(awk '{print $14+$15}' "$PROC/${kpid:-0}/stat" 2>/dev/null || echo 0)
   while (( $(date +%s) < end )); do

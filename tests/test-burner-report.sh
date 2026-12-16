@@ -54,6 +54,9 @@ has "probe: PROBE line with numbers" "^PROBE profile=current seconds=4 overview_
 has "probe: Overview is invoked through kglobalaccel" "invokeShortcut string:Overview" "$(cat "$T/log")"
 # an app that dies on start (no Qt platform plugin, as in the VM without WAYLAND_DISPLAY) must not be counted as a window
 fake kcalc 'exit 134'; run --animation-probe --seconds 3 --out "$T/p6.txt" >/dev/null; has "probe: an app that dies at once is windows=0, not counted" " windows=0 " "$(cat "$T/p6.txt")"; fake kcalc 'sleep 5'
+# an app that leaves a helper behind (kcalc starts dbus/kded helpers) must not keep the caller's pipe open: the VM run hung for an hour on this
+fake kcalc 'sleep 31 & sleep 5'; t0=$SECONDS; out=$(run --animation-probe --seconds 3 --out "$T/p7.txt" 2>&1); el=$((SECONDS-t0)); pkill -f 'sleep 31' 2>/dev/null
+[[ $el -lt 20 ]]; eq "probe: a helper left behind by the app does not keep the caller waiting (took ${el}s)" "$?" 0; fake kcalc 'sleep 5'
 OVERVIEW_RC=1 run --animation-probe --seconds 3 --out "$T/p2.txt" >/dev/null; has "probe: a failing Overview call is reported as toggles=0, not hidden" "overview_toggles=0 " "$(cat "$T/p2.txt")"
 # the CPU maths on moving counters: total busy 50 %, kwin 30 ticks a second of 100 = about 30 %
 ( t=0; i=0; k=0; while :; do t=$((t+100)); i=$((i+50)); k=$((k+3)); echo "cpu  $((t-i)) 0 0 $i 0 0 0" > "$T/proc/stat"; echo "1 2 3 4 5 6 7 8 9 10 11 12 13 $k 0 0 0" > "$T/proc/4242/stat"; sleep 0.1; done ) & mover=$!
