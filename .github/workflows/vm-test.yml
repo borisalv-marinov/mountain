@@ -1678,6 +1678,7 @@ jobs:
           # and GTK apps get Mountain's dark (shipped gtk.css; their body colour is judged on the every-* shots by tests/vm/ux-rules.json)
           chk "v7.3 style: gtk.css (libadwaita colours) in the account" 0 "grep -c mountain-gtk ~looktest/.config/gtk-4.0/gtk.css ~looktest/.config/gtk-3.0/gtk.css | paste -sd' '" 'gtk-4.0/gtk.css:1 .*gtk-3.0/gtk.css:1'
           chk "v7.3 style: Flatpak apps see the GTK css folders" 0 "flatpak override --system --show 2>/dev/null | grep -c 'xdg-config/gtk-4.0:ro'" '^1$'
+          chk "Flatpak apps see the KDE colours (kdeglobals), so Qt Flatpaks such as Moonlight are dark" 0 "flatpak override --system --show 2>/dev/null | grep -c 'xdg-config/kdeglobals:ro'" '^1$'
           R "$LT notify-send -a 'Test app' 'Pointer toast test' 'Leaves by itself.'"; sleep 1; QM move $((W/2)) $((H/3)); sleep 8; shot toast-pointer-away # ux-rules: no "Pointer toast test" left
           if part session; then
           # 11. logout
