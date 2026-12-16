@@ -24,9 +24,9 @@ Install plain Bazzite (the KDE, AMD/Intel variant), update it, reboot. Then, in 
    Copy both files to the USB stick.
 
 ## 2. Switch to Mountain
-**Not verified in VM: the rebase from plain Bazzite itself.** What the VM *did* prove (all on a Mountain image): signature enforcement (`bootc upgrade --check` accepts
-the signed image, refuses an unsigned one under Mountain's name), `mountain-signed-origin` rewriting an unverified origin to a signature-enforced one after a reboot, and
-Mountain's "go back to the previous version" after an update.
+**Not verified in VM: the rebase from plain Bazzite itself.** What the VM has rows for (all on a Mountain image; I did **not** run those parts this week, so check the last full vm-test before relying on them): signature enforcement
+(`bootc upgrade --check` accepts the signed image, refuses an unsigned one under Mountain's name), `mountain-signed-origin` rewriting an unverified origin to a signature-enforced one
+after a reboot, and Mountain's "go back to the previous version" after an update.
 Command source: the README's own rebase commands, with the branch tag instead of `latest`.
 
 ```
@@ -34,7 +34,7 @@ rpm-ostree rebase ostree-unverified-registry:ghcr.io/borisalv-marinov/mountain:b
 systemctl reboot
 ```
 - The first pull is **unsigned** by nature (a plain Bazzite has no Mountain signing policy yet). This is the known first-switch gap (#68). It downloads several GB.
-- After the reboot, check: `rpm-ostree status`. Mountain's `mountain-signed-origin.service` should have turned the origin into `ostree-image-signed:docker://ghcr.io/borisalv-marinov/mountain:...` (verified in the VM, but there the origin came from `bootc switch`, **not verified in VM: after a rebase from plain Bazzite**).
+- After the reboot, check: `rpm-ostree status`. Mountain's `mountain-signed-origin.service` should have turned the origin into `ostree-image-signed:docker://ghcr.io/borisalv-marinov/mountain:...` (the VM has a row for this, but there the origin came from `bootc switch`; **not verified in VM: after a rebase from plain Bazzite**).
 - If it still says `ostree-unverified-registry`, run the README's second step: `rpm-ostree rebase ostree-image-signed:docker://ghcr.io/borisalv-marinov/mountain:br-mountain-rework-45` then `systemctl reboot`. **Not verified in VM with a `br-` tag** (the VM checked `:latest` only). If it refuses with a signature error: stop, do not force it, keep the control system, tell the owner.
 - The plan said `bootc switch`; the README uses `rpm-ostree rebase`; both ought to do the same job, only the README form is the owner's documented one. **Not verified in VM: `bootc switch` from plain Bazzite.**
 - Unknown, so check before you start: free disk space for a second system image, and whether Secure Boot is on (**not verified**).
@@ -63,10 +63,10 @@ Repeat step 1 exactly (same game, same settings, same stream). Then:
 Do not read `KWIN_CPU_PCT` in PERF as a measurement of the animation work: it is a lifetime average.
 
 ## 5. Roll back
-- Mountain's own way: Settings > Security > "Go back to the previous version" (runs `rpm-ostree rollback`; verified in the VM rollback part), or by hand `rpm-ostree rollback` then `systemctl reboot`. **Not verified in VM on real hardware.**
+- Mountain's own way: Settings > Security > "Go back to the previous version" (runs `rpm-ostree rollback`; vm-test part `rollback` has rows for it, not run by me this week), or by hand `rpm-ostree rollback` then `systemctl reboot`. **Not verified in VM on real hardware.**
 - From the boot menu: pick the previous deployment (plain Bazzite) when the boot entries are shown. **Not verified: how to show the menu on this PC** (on many PCs hold or tap Shift or Esc at power-on).
 - Last resort: boot the plain Bazzite USB and reinstall.
-- Greenboot is on: a Mountain boot that fails its health checks repeatedly rolls back by itself (verified in the VM, boot counter path).
+- Greenboot is on: a Mountain boot that fails its health checks repeatedly should roll back by itself (vm-test part `greenboot` tests it with a forced failing marker; not run by me this week; **not verified on real hardware**).
 
 ## Burner checklist: things nobody has verified (write the result next to each)
 - [ ] Rebase from plain Bazzite works, origin ends up signature-enforced (section 2).
