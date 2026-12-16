@@ -13,9 +13,11 @@ What ships (all from this repo, nothing added by hand):
 | Moonlight (streams from your own PC with Sunshine/GameStream, or a LAN host) | Flatpak `com.moonlight_stream.Moonlight`, installed at first boot with the other default Flatpaks | added in this branch; the ID is checked by `tests/check-flathub-ids.sh` in the CI lint job (see "Proof" below); streaming **untested** |
 | Steam Link / Steam Remote Play | **UNVERIFIED**: not shipped, not tested. Steam itself ships on Bazzite; whether Steam Remote Play (client or host) works on this image is to be recorded on the burner day, not assumed. | unknown |
 
-**Proof of the Moonlight ID.** This session's network cannot reach flathub.org (the proxy refuses it), so the ID could not be checked from here.
-It is proven only if the CI job `Lint` (step `bash tests/check-flathub-ids.sh`, which asks `https://flathub.org/api/v2/appstream/<id>` for every ID in
-`recipes/*.yml`) is green on the commit that added it. If that step fails for `com.moonlight_stream.Moonlight`, the line was removed again.
+**Proof of the Moonlight ID.** This session's network cannot reach flathub.org (the proxy refuses it), so the ID was checked by CI instead:
+the `Lint` job of bluebuild run 49693995086 (commit 85717a9) ran `tests/check-flathub-ids.sh`, which asks
+`https://flathub.org/api/v2/appstream/<id>` for every ID in `recipes/*.yml`, and its log says `OK: com.moonlight_stream.Moonlight` (HTTP 200).
+That proves the ID exists on Flathub; it does **not** prove the app starts or streams on this image (the VM first-boot list now waits for it,
+see the next full vm-test run).
 
 ## What each service needs from the PC
 - **Decode:** the stream is H.264 (all services) or H.265/HEVC (Moonlight, some services). *From the plan, not verified here:* GeForce NOW's AV1 needs a newer GPU than the RX 570, so it should be left on H.264/H.265. On an RX 570 (Polaris) VA-API usually lists H.264 and HEVC decode; **which codecs Polaris really lists is recorded by `vainfo` on the burner day**, not assumed.
