@@ -16,7 +16,7 @@ ships; for each missing piece decide *add* or *document*.
 | `scx_loader.service` | active | nothing to do (the sched_ext scheduler loads in the VM kernel too) |
 | `mountain-gamemode.service` (user) | active in the session | nothing to do |
 | `nvidia-smi` | not on the `mountain` image (correct) | the NVIDIA image is **not tested yet**: its row needs `--flavor mountain-nvidia`, run on the `mountain-nvidia` VM |
-| Split-lock behaviour | `cmdline` has no `split_lock_detect=`; `kernel.split_lock_mitigate=0` | **Record only, no kernel argument added** (plan). Meaning of 0: the kernel does not slow down programs that cause split locks (good for old games under Wine/Proton; bad only for latency on a shared server). Re-read it on the burner PC. |
+| Split-lock behaviour | `cmdline` has no `split_lock_detect=`; `kernel.split_lock_mitigate=0` | **Record only, no kernel argument added** (plan). Meaning of 0 (from memory of the kernel docs, not verified here): no throttling of programs that cause split locks. Re-read it on the burner PC. |
 
 ## Not verified here
 - Anything that needs the real GPU: hardware video decode (VA-API), real Vulkan device name and driver, MangoHud overlay, gamescope session, Steam launching a game, Wine/Proton (`reaper`), controller input beyond the udev rule.
