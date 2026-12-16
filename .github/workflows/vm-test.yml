@@ -894,7 +894,7 @@ jobs:
           # this copy runs AFTER the apps part's long UI workout (plasmashell ~915-970 MB, not ~575 MB as at a fresh idle), so it has its own limits (thresholds-workout.conf, two samples x 1.15); the fresh-idle gate is the same row in part perf.
           R "cat > /tmp/thresholds-workout.conf" < "$GITHUB_WORKSPACE/tests/perf/thresholds-workout.conf"
           chk "perf after the gui workout: RAM and plasmashell within tests/perf/thresholds-workout.conf" 0 "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds-workout.conf bash /tmp/baseline.sh" "KWIN_CPU_PCT="
-          BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf values after the gui workout (not idle) | INFO | $BL |" >> report.md
+          BL=$(R "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds-workout.conf bash /tmp/baseline.sh" | paste -sd" "); echo "| perf values after the gui workout (not idle) | INFO | $BL |" >> report.md
 
           # app open time: QMP-free launch, ms until the first changed frame (cold, then warm)
           opent "File Explorer" dolphin dolphin
@@ -1662,6 +1662,9 @@ jobs:
           done
           SH
           R "bash -s" < crash-probe.sh > crash-probe-log.txt 2>&1 || true
+          # the artifact is not always reachable: print the probe and systemd-coredump's own record (it logs the stack trace with function names) into the job log
+          echo "::group::crash probe (kernel trap lines, package, stack traces)"; cut -c1-260 crash-probe-log.txt | head -150; echo "::endgroup::"
+          echo "::group::systemd-coredump records for kioworker (first 3 crashes, with stack trace)"; R "journalctl -b --no-pager -o cat _COMM=systemd-coredump 2>/dev/null | awk '/kioworker/ && /Process/ {c++} c>=1 && c<=3 {print}' | cut -c1-260 | head -160" 2>&1 || true; echo "::endgroup::"
           chk "tearing: KWin never lets a window tear" 1 "$LT kreadconfig6 --file kwinrc --group Compositing --key AllowTearing" '^false$'
           chk "tearing: Wayland session (X11 tears)" 1 "loginctl show-session \$(loginctl list-sessions --no-legend | awk '/looktest/{print \$1; exit}') -p Type" 'Type=wayland'
           chk "tearing: KWin support info" 2 "$LT dbus-send --session --print-reply --dest=org.kde.KWin /KWin org.kde.KWin.supportInformation | grep -iE 'tearing|atomic|Compositing Type|OpenGL renderer|Refresh' | head -8 | tr -s ' ' | paste -sd';'" '.'
