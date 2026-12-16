@@ -891,8 +891,9 @@ jobs:
           echo "| plasmashell idle RSS | INFO | ${PS_RSS} MB |" >> report.md
           # plan Task 1: idle baseline (tests/perf/baseline.sh) against tests/perf/thresholds.conf; a limit is only set from a green run, so an empty file records only
           R "cat > /tmp/baseline.sh" < "$GITHUB_WORKSPACE/tests/perf/baseline.sh"; R "cat > /tmp/thresholds.conf" < "$GITHUB_WORKSPACE/tests/perf/thresholds.conf"
-          chk "perf baseline: idle numbers within tests/perf/thresholds.conf" 0 "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds.conf bash /tmp/baseline.sh" "KWIN_CPU_PCT="
-          BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf baseline values (for thresholds.conf) | INFO | $BL |" >> report.md
+          # this copy runs AFTER the gui part's long UI workout (plasmashell ~915 MB, not ~575 MB as at a fresh idle), so the limits measured at a fresh idle (part perf) do not apply here: record only. The enforced idle gate is the same row in part perf.
+          chk "perf after the gui workout (record only; the idle gate is part perf)" 2 "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds.conf bash /tmp/baseline.sh" "KWIN_CPU_PCT="
+          BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf values after the gui workout (not idle) | INFO | $BL |" >> report.md
 
           # app open time: QMP-free launch, ms until the first changed frame (cold, then warm)
           opent "File Explorer" dolphin dolphin
