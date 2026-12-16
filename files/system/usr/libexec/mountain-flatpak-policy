@@ -14,6 +14,5 @@ rc=0
 for a in com.discordapp.Discord dev.vencord.Vesktop com.microsoft.Edge com.brave.Browser org.mozilla.firefox; do tight "$a"; done
 tight --filesystem=xdg-documents --filesystem=xdg-desktop org.onlyoffice.desktopeditors
 # one look for every Flatpak app: they read the same GTK settings (dark, font, icons) as the rest of the system (read-only)
-# Qt/KDE-runtime Flatpaks (Moonlight) get their colours from kdeglobals: without it their window stays light (found by the VM screen check, run 49783812569)
-flatpak override --system --filesystem=xdg-config/gtk-3.0:ro --filesystem=xdg-config/gtk-4.0:ro --filesystem=xdg-config/kdeglobals:ro || { echo "mountain-flatpak-policy: could not share the GTK look" >&2; rc=1; }
+flatpak override --system --filesystem=xdg-config/gtk-3.0:ro --filesystem=xdg-config/gtk-4.0:ro || { echo "mountain-flatpak-policy: could not share the GTK look" >&2; rc=1; }
 exit $rc

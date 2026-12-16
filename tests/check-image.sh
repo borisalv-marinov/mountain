@@ -1040,7 +1040,6 @@ check_phase35() { # v7.1 (owner 2026-11-15): stability first, tearing impossible
   assert_grep 'gtk-application-prefer-dark-theme=true' $X/etc/gtk-3.0/settings.ini
   assert_grep 'gtk-application-prefer-dark-theme=true' $X/etc/gtk-4.0/settings.ini
   assert_grep 'xdg-config/gtk-3.0:ro' $X/usr/libexec/mountain-flatpak-policy
-  assert_grep 'xdg-config/kdeglobals:ro' $X/usr/libexec/mountain-flatpak-policy # Qt/KDE-runtime Flatpaks (Moonlight) get the dark colours from it
   # taskbar right-click: Task Manager like Windows
   assert_grep 'Mountain: Task Manager' $X/usr/share/plasma/plasmoids/org.mountain.taskbarspace/contents/ui/main.qml
   assert_grep 'org.mountain.taskbarspace' $X/usr/share/plasma/look-and-feel/org.mountain.desktop/contents/layouts/org.kde.plasma.desktop-layout.js
