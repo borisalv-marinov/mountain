@@ -3,8 +3,8 @@
 # session: it checks that what a gaming PC needs is there, without rebuilding what Bazzite already ships.
 #   bash tests/test-gaming-stack.sh [--flavor mountain|mountain-nvidia]     (default: detected; env MOUNTAIN_FLAVOR also works)
 # Prints one line per check: PASS|FAIL|UNTESTED|INFO <item>. Exit 1 when any row is FAIL. UNTESTED = this machine cannot show it
-# (the VM has no GPU), never a pass. INFO = recorded only.
-# Env (tests): MOUNTAIN_UDEV_DIRS (udev rule dirs), MOUNTAIN_DRI (render node glob), MOUNTAIN_CMDLINE, MOUNTAIN_SPLIT_LOCK_MITIGATE.
+# (the VM has no real GPU), never a pass. INFO = recorded only.
+# Env (tests): MOUNTAIN_UDEV_DIRS (udev rule dirs), MOUNTAIN_DRI (render node glob), MOUNTAIN_DETECT_VIRT (command), MOUNTAIN_CMDLINE, MOUNTAIN_SPLIT_LOCK_MITIGATE.
 rc=0
 row() { echo "$1 $2"; [[ $1 == FAIL ]] && rc=1; return 0; }
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -18,22 +18,27 @@ fi
 [[ $flavor == mountain || $flavor == mountain-nvidia ]] || { echo "usage: test-gaming-stack.sh [--flavor mountain|mountain-nvidia]"; exit 2; }
 echo "INFO flavor: $flavor"
 
-for c in steam gamescope mangohud gamemoderun; do chk "$c is installed" "have $c"; done
+for c in steam gamescope mangohud; do chk "$c is installed" "have $c"; done
+# gamemoderun: Bazzite removes the gamemode package on purpose (build_files/bazzite/08-install-steam-lutris.sh, see tests/check-image.sh), and
+# Mountain's own mountain-gamemode service does the job; so absent is the documented state (docs/HARDWARE.md), not a failure
+if have gamemoderun; then row PASS "gamemoderun is installed"; else row INFO "gamemoderun is not installed (Bazzite removes gamemode; mountain-gamemode covers Game Mode)"; fi
 
 udev_dirs=${MOUNTAIN_UDEV_DIRS:-"/usr/lib/udev/rules.d /etc/udev/rules.d"}
 chk "steam-devices udev rules present (controllers work without root)" "ls $(printf '%s/*steam*.rules ' $udev_dirs) 2>/dev/null | grep -q ."
 
 dri=${MOUNTAIN_DRI:-/dev/dri/renderD*}
-has_gpu() { compgen -G "$dri" >/dev/null; }
+virt() { "${MOUNTAIN_DETECT_VIRT:-systemd-detect-virt}" -q --vm >/dev/null 2>&1; }
+# a VM has a render node too (virtio-gpu) but no VA-API driver and no real card: that is not a GPU to judge (vm-test 49675818244)
+has_gpu() { compgen -G "$dri" >/dev/null && ! virt; }
 if have vulkaninfo; then
   if timeout 60 vulkaninfo --summary >/dev/null 2>&1; then row PASS "vulkaninfo --summary runs"
-  elif has_gpu; then row FAIL "vulkaninfo --summary runs (a render node exists but Vulkan failed)"
-  else row UNTESTED "vulkaninfo --summary runs (no GPU render node on this machine)"; fi
+  elif has_gpu; then row FAIL "vulkaninfo --summary runs (a real GPU is present but Vulkan failed)"
+  else row UNTESTED "vulkaninfo --summary runs (no real GPU on this machine (none, or a virtual one))"; fi
 else row FAIL "vulkaninfo is installed"; fi
 if have vainfo; then
   if timeout 30 vainfo >/dev/null 2>&1; then row PASS "vainfo runs (hardware video decode)"
-  elif has_gpu; then row FAIL "vainfo runs (a render node exists but VA-API failed)"
-  else row UNTESTED "vainfo runs (no GPU render node on this machine)"; fi
+  elif has_gpu; then row FAIL "vainfo runs (a real GPU is present but VA-API failed)"
+  else row UNTESTED "vainfo runs (no real GPU on this machine (none, or a virtual one))"; fi
 else row FAIL "vainfo is installed"; fi
 
 if have ffmpeg; then
