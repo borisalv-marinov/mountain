@@ -46,7 +46,7 @@ jobs:
           sparse-checkout: |
             tests/vm
             tests/perf
-            files/system/usr/libexec # the burner report (part probe) is copied into the VM from here
+            files/system/usr/libexec
       - name: Enable KVM and install tools
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
