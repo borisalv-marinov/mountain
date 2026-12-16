@@ -20,12 +20,12 @@ It is proven only if the CI job `Lint` (step `bash tests/check-flathub-ids.sh`, 
 ## What each service needs from the PC
 - **Decode:** the stream is H.264 (all services) or H.265/HEVC (Moonlight, some services). *From the plan, not verified here:* GeForce NOW's AV1 needs a newer GPU than the RX 570, so it should be left on H.264/H.265. On an RX 570 (Polaris) VA-API usually lists H.264 and HEVC decode; **which codecs Polaris really lists is recorded by `vainfo` on the burner day**, not assumed.
 - **Browser services run Edge in X11 mode.** `mountain-webapp` starts Edge with `--ozone-platform=x11` (see `tests/check-image.sh`), so web-app streams go through XWayland. Whether that costs smoothness or hardware decode is one of the things the burner day checks (compare with Moonlight, which is a native Flatpak).
-- **Network:** wired or 5 GHz Wi-Fi; most services want 15-35 Mbit/s for 1080p60.
+- **Network:** wired or 5 GHz Wi-Fi. The Mbit/s each service wants is on its own help page (not looked up here); note the stream's own bitrate readout on the burner day.
 
 ## Exact checks on the burner day (record the result, do not judge in advance)
 1. `vainfo` (the burner report has it under `DECODE`): write down which of H264, HEVC, VP9, AV1 decode are listed.
 2. For each service you will use (Xbox Cloud, GeForce NOW in the browser, Moonlight if a host exists): one **1080p60 stream for 10 minutes**.
-3. During the stream, note: latency **by feel** (menus and aiming), **dropped frames** from the client's own statistics (Moonlight: Ctrl+Alt+Shift+S overlay; GeForce NOW / Xbox: their stream-stats panel), any stutter when the taskbar or a notification appears.
+3. During the stream, note: latency **by feel** (menus and aiming), **dropped frames** from the client's own statistics (Moonlight: its performance overlay (shortcut from memory, check its settings page); GeForce NOW / Xbox: their stream-stats panel), any stutter when the taskbar or a notification appears.
 4. Run `mountain-burner-report` right after the stream (the `CRASHES` and `JOURNAL_ERRORS` sections show what broke during it).
 5. Repeat on plain Bazzite first (control), then on Mountain (`docs/BURNER-DAY.md`), so the difference is Mountain's, not the network's.
 
