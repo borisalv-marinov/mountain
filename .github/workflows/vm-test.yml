@@ -891,7 +891,7 @@ jobs:
           echo "| plasmashell idle RSS | INFO | ${PS_RSS} MB |" >> report.md
           # plan Task 1: idle baseline (tests/perf/baseline.sh) against tests/perf/thresholds.conf; a limit is only set from a green run, so an empty file records only
           R "cat > /tmp/baseline.sh" < "$GITHUB_WORKSPACE/tests/perf/baseline.sh"; R "cat > /tmp/thresholds.conf" < "$GITHUB_WORKSPACE/tests/perf/thresholds.conf"
-          # this copy runs AFTER the gui part's long UI workout (plasmashell ~915-970 MB, not ~575 MB as at a fresh idle), so it has its own limits (thresholds-workout.conf, two samples x 1.15); the fresh-idle gate is the same row in part perf.
+          # this copy runs AFTER the apps part's long UI workout (plasmashell ~915-970 MB, not ~575 MB as at a fresh idle), so it has its own limits (thresholds-workout.conf, two samples x 1.15); the fresh-idle gate is the same row in part perf.
           R "cat > /tmp/thresholds-workout.conf" < "$GITHUB_WORKSPACE/tests/perf/thresholds-workout.conf"
           chk "perf after the gui workout: RAM and plasmashell within tests/perf/thresholds-workout.conf" 0 "$LT env MOUNTAIN_THRESHOLDS=/tmp/thresholds-workout.conf bash /tmp/baseline.sh" "KWIN_CPU_PCT="
           BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf values after the gui workout (not idle) | INFO | $BL |" >> report.md
@@ -1800,6 +1800,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tests/vm/test_uxcheck.py"
           rc=0; python3 "$GITHUB_WORKSPACE/tests/vm/uxcheck.py" shots "$GITHUB_WORKSPACE/tests/vm/ux-rules.json" > ux.md || rc=$? # bash -e: keep the rows when a check fails
           cat ux.md >> report.md
+          for f in shots/*moonlight*.png; do [ -e "$f" ] || continue; echo "::group::diagnostic $f (mean colour, then the words tesseract reads)"; python3 -c "import sys;from PIL import Image;i=Image.open(sys.argv[1]).convert('RGB');print(i.size,i.resize((1,1)).getpixel((0,0)),'top-left',i.getpixel((5,5)),'centre',i.getpixel((i.width//2,i.height//2)))" "$f"; tesseract "$f" stdout --psm 11 2>/dev/null | grep -v '^\s*$' | head -25; echo "::endgroup::"; done
           echo "::group::user-view rows that are not PASS"; grep -vE '\| PASS \|' ux.md | cut -c1-300 || true; echo "::endgroup::" # the artifact is not always reachable: print what failed
           { echo; echo "## User-view checks"; echo; echo "| Check | Result | Evidence |"; echo "|---|---|---|"; cat ux.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
