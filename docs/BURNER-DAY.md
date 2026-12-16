@@ -45,7 +45,7 @@ Repeat step 1 exactly (same game, same settings, same stream). Then:
 2. `mountain-burner-report --animation-probe --profiles --seconds 30 --out ~/mountain-probe.txt` — runs the probe under `mountain-lite-mode --force on`, `snappy`, `off` and puts your own settings back afterwards (put-back checked with fake tools and in the VM; **not verified on real hardware**).
 3. MangoHud log of the same game under each profile: run `mountain-lite-mode --force on|snappy|off`, wait 3 seconds, play the same 2 minutes.
    Afterwards `mountain-lite-mode --force off` returns to the shipped look.
-4. The Overview call used by the probe (`kglobalaccel /component/kwin invokeShortcut Overview`) is checked in the VM by vm-test part `probe`; if `overview_toggles=0` in the probe line, the call did not work on this PC and only the window open/close part measured anything.
+4. The Overview call used by the probe (`kglobalaccel /component/kwin invokeShortcut Overview`) was checked in the VM (vm-test part `probe`, run 49729024024: accepted, screen changed); on a real GPU it is untested. If `overview_toggles=0` in the probe line, the call did not work on this PC and only the window open/close part measured anything.
 
 ## 4. Compare
 `diff -u bazzite-control.txt mountain.txt | less`, then fill this table by hand:
