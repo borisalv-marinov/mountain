@@ -11,7 +11,7 @@ run() { PATH="$T/bin:/usr/bin:/bin" MOUNTAIN_UDEV_DIRS="$T/udev" MOUNTAIN_DRI="$
 full() { # every piece present, no GPU
   fresh; for c in steam gamescope mangohud gamemoderun vulkaninfo vainfo; do mk $c; done
   mk ffmpeg 'echo " V....D libdav1d   dav1d AV1"; echo " V....D h264   H.264"'
-  mk flatpak 'echo com.heroicgameslauncher.hgl'
+  mk flatpak 'echo com.heroicgameslauncher.hgl; echo com.moonlight_stream.Moonlight'
   mk systemctl 'u=$(for a; do :; done; echo $a); grep -qx "$u" '"$T"'/active'
   printf 'scx_loader.service\nmountain-gamemode.service\n' > "$T/active"
   : > "$T/udev/60-steam-input.rules"; echo "quiet" > "$T/cmdline"; echo 1 > "$T/slm"
@@ -33,6 +33,7 @@ grep -q '^UNTESTED vainfo' <<<"$o"; eq "virtual GPU: vainfo is UNTESTED" "$?" 0
 full; : > "$T/active"; o=$(run --flavor mountain); eq "scx and gamemode inactive: exit 1" "$?" 1
 grep -q '^FAIL scx_loader' <<<"$o"; eq "scx_loader FAIL named" "$?" 0
 full; mk ffmpeg 'echo " V....D h264 H.264"'; o=$(run --flavor mountain); grep -q '^FAIL ffmpeg decodes AV1' <<<"$o"; eq "no libdav1d is a FAIL" "$?" 0
+full; mk flatpak 'echo com.heroicgameslauncher.hgl'; o=$(run --flavor mountain); grep -q '^FAIL Moonlight' <<<"$o"; eq "no Moonlight is a FAIL" "$?" 0
 full; rm "$T/udev/60-steam-input.rules"; o=$(run --flavor mountain); grep -q '^FAIL steam-devices' <<<"$o"; eq "no steam udev rules is a FAIL" "$?" 0
 full; run --flavor mountain-nvidia >/dev/null; eq "nvidia image without nvidia-smi: exit 1" "$?" 1
 mk nvidia-smi; o=$(run --flavor mountain-nvidia); eq "nvidia image with nvidia-smi, no card: exit 0" "$?" 0

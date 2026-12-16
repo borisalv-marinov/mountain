@@ -81,6 +81,7 @@ modules:
           - com.brave.Browser
           - org.onlyoffice.desktopeditors
           - com.heroicgameslauncher.hgl
+          - com.moonlight_stream.Moonlight # cloud/LAN game streaming client (docs/CLOUD-GAMING.md); ID proven by tests/check-flathub-ids.sh in CI
           - org.mozilla.firefox
           - org.gnome.World.PikaBackup # Settings > Security > Back up my files
       - scope: user

@@ -47,7 +47,9 @@ if have ffmpeg; then
   chk "ffmpeg decodes H.264" "grep -qw h264 <<<\"\$dec\""
 else row FAIL "ffmpeg is installed"; fi
 
-if have flatpak; then chk "Heroic (Flatpak) is installed" "flatpak list --app --columns=application | grep -qx com.heroicgameslauncher.hgl"
+if have flatpak; then
+  chk "Heroic (Flatpak) is installed" "flatpak list --app --columns=application | grep -qx com.heroicgameslauncher.hgl"
+  chk "Moonlight (Flatpak, game streaming) is installed" "flatpak list --app --columns=application | grep -qx com.moonlight_stream.Moonlight"
 else row FAIL "flatpak is installed"; fi
 
 # systemd units: the unit must be known and active when systemd runs it

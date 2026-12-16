@@ -234,7 +234,7 @@ jobs:
           chk "geforcenow reachable" 0 "curl -sI https://play.geforcenow.com | head -1" 'HTTP/[0-9.]+ (200|30[0-9])'
 
           # first-boot flatpaks, up to 25 min
-          FP="dev.vencord.Vesktop com.discordapp.Discord com.microsoft.Edge com.brave.Browser org.onlyoffice.desktopeditors com.heroicgameslauncher.hgl org.mozilla.firefox"
+          FP="dev.vencord.Vesktop com.discordapp.Discord com.microsoft.Edge com.brave.Browser org.onlyoffice.desktopeditors com.heroicgameslauncher.hgl org.mozilla.firefox com.moonlight_stream.Moonlight"
           M=x
           FPEND=$(( $(date +%s) + 1500 ))
           while [ "$(date +%s)" -lt "$FPEND" ]; do
@@ -242,7 +242,7 @@ jobs:
             M=""; for a in $FP; do echo "$L" | grep -qx "$a" || M="$M $a"; done
             [ -z "$M" ] && break; sleep 15
           done
-          if [ -z "$M" ]; then echo "| flatpaks | PASS | all 7 present |" >> report.md
+          if [ -z "$M" ]; then echo "| flatpaks | PASS | all $(wc -w <<<"$FP") present |" >> report.md
           else echo "| flatpaks | FAIL | missing:$M |" >> report.md; fi
 
           # desktop: autologin a fresh user, then exercise real use
@@ -1507,7 +1507,7 @@ jobs:
           BL=$(R "$LT bash /tmp/baseline.sh" | paste -sd" "); echo "| perf baseline values (for thresholds.conf) | INFO | $BL |" >> report.md
           BV=$(R "uname -r; rpm -q plasma-desktop kwin kernel-core; grep -m1 ^VERSION= /etc/os-release" | paste -sd" "); echo "| base versions (docs/BASE-PIN.md: Plasma 6.7.0 and 6.7.1 are avoided) | INFO | $BV |" >> report.md
           fi # part perf
-          if part stack; then # plan Task 5: gaming stack by test (tests/test-gaming-stack.sh); rows are recorded as they are, never core
+          if part stack; then # plan Task 5: gaming stack by test (tests/test-gaming-stack.sh); rows are recorded as they are; a FAIL row still turns the job red at the end ("N check(s) failed"), only level-1 chk rows are core
           R "cat > /tmp/test-gaming-stack.sh" < "$GITHUB_WORKSPACE/tests/test-gaming-stack.sh"
           sleep 20 # the user session may still be starting its services
           SO=$(R "$LT env MOUNTAIN_FLAVOR=$IMG bash /tmp/test-gaming-stack.sh" 2>&1 || true)
@@ -1644,7 +1644,7 @@ jobs:
           R "journalctl -b --no-pager -o cat | grep -o 'MWC|.*'" > perf/windows.txt 2>/dev/null || true
           echo "| window census | INFO | $(cut -d'|' -f3 perf/windows.txt | sort | uniq -c | tr -s ' ' | paste -sd',') |" >> report.md
           # stray windows: every normal/dialog window class of the run is Mountain's own, an app the test opened, or a Start app (list from run 44591138155)
-          OWN='org[.]kde[.](dolphin|konsole|kate|kwrite|kcalc|gwenview|haruna|kamoso|kclock|okular|kolourpaint|krecorder|skanlite|spectacle|ark|filelight|kfind|kinfocenter|kmenuedit|krdc|krfb|kdeconnect[.]app|plasma-systemmonitor|plasma[.]emojier|plasmawindowed|polkit-kde-authentication-agent-1)|org[.]freedesktop[.]impl[.]portal[.]desktop[.]kde|org[.]gnome[.]World[.]PikaBackup|io[.]github[.](kolunmi[.]Bazaar|rfrench3[.]bazzite-updater|ublue_os[.]yafti_gtk)|com[.](brave[.]Browser|discordapp[.]Discord|heroicgameslauncher[.]hgl|microsoft[.](Edge|VSCode))|dev[.]vencord[.]Vesktop|org[.]mozilla[.]firefox|net[.]lutris[.]Lutris|gnome-disks|ONLYOFFICE|Waydroid|kwin_wayland|mountain-(boosteroid|geforcenow|xboxcloud)|webapp-manager[.]py|zenity'
+          OWN='org[.]kde[.](dolphin|konsole|kate|kwrite|kcalc|gwenview|haruna|kamoso|kclock|okular|kolourpaint|krecorder|skanlite|spectacle|ark|filelight|kfind|kinfocenter|kmenuedit|krdc|krfb|kdeconnect[.]app|plasma-systemmonitor|plasma[.]emojier|plasmawindowed|polkit-kde-authentication-agent-1)|org[.]freedesktop[.]impl[.]portal[.]desktop[.]kde|org[.]gnome[.]World[.]PikaBackup|io[.]github[.](kolunmi[.]Bazaar|rfrench3[.]bazzite-updater|ublue_os[.]yafti_gtk)|com[.](brave[.]Browser|discordapp[.]Discord|heroicgameslauncher[.]hgl|moonlight_stream[.]Moonlight|microsoft[.](Edge|VSCode))|dev[.]vencord[.]Vesktop|org[.]mozilla[.]firefox|net[.]lutris[.]Lutris|gnome-disks|ONLYOFFICE|Waydroid|kwin_wayland|mountain-(boosteroid|geforcenow|xboxcloud)|webapp-manager[.]py|zenity'
           UNEXP=$(awk -F'|' '$2=="add" && ($3=="normal"||$3=="dialog") && $4!=""{print $4}' perf/windows.txt | sort -u | grep -ivxE "$OWN" | paste -sd' ')
           echo "| stray windows: every window class is Mountain's own or an app the test opened | $([ -z "$UNEXP" ] && echo PASS || echo INFO) | unexpected: ${UNEXP:-none} |" >> report.md
           echo "| windows drawing their own title bar | INFO | $(awk -F'|' '$3=="normal" && $7=="noborder"{print $4}' perf/windows.txt | sort -u | paste -sd' ') |" >> report.md

@@ -72,6 +72,7 @@ check_phase5() {
 
 check_phase6() {
   assert_grep com.heroicgameslauncher.hgl /usr/share/bluebuild/default-flatpaks/configuration.yaml
+  assert_grep com.moonlight_stream.Moonlight /usr/share/bluebuild/default-flatpaks/configuration.yaml # cloud gaming client (plan Task 8)
   # steam is an RPM layered by Bazzite (build_files/bazzite/08-install-steam-lutris.sh).
   # gamemode is removed by that same script, so gamemoderun is deliberately not checked.
   assert_cmd steam
