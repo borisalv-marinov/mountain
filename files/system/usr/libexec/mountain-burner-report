@@ -106,7 +106,7 @@ probe() { # NAME SECONDS
   end=$(( $(date +%s) + n ))
   ( while (( $(date +%s) < end )); do # the driver: Overview in and out, then one window open and closed
       overview_toggle && echo T >> "$tmp.ev"; sleep 1; overview_toggle; sleep 0.5
-      if command -v "$app" >/dev/null 2>&1; then "$app" >/dev/null 2>&1 & p=$!; sleep 1.5; kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; echo W >> "$tmp.ev"; fi
+      if command -v "$app" >/dev/null 2>&1; then "$app" >/dev/null 2>&1 & p=$!; sleep 1.5; if kill -0 "$p" 2>/dev/null; then echo W >> "$tmp.ev"; fi; kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; fi # a window counts only if the app was still alive after 1.5 s
     done ) &
   local drv=$! t0 i0 t1 i1 k0 k1 g
   read -r t0 i0 < <(total_cpu); k0=$(awk '{print $14+$15}' "$PROC/${kpid:-0}/stat" 2>/dev/null || echo 0)
@@ -129,6 +129,7 @@ probe() { # NAME SECONDS
 }
 if (( PROBE )); then
   sec ANIMATION_PROBE
+  echo "kwin_cpu is percent of ONE core (100 = one full core); total_cpu is percent of ALL cores together"
   echo "overview toggles use kglobalaccel /component/kwin invokeShortcut Overview; if overview_toggles=0 that call did not work here (window open/close only)"
   LITE=$(command -v mountain-lite-mode || ls /usr/libexec/mountain-lite-mode 2>/dev/null)
   if (( SWEEP )) && [[ -n $LITE ]]; then

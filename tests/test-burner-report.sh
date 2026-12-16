@@ -52,6 +52,8 @@ run --animation-probe --seconds 0 --out "$T/r4.txt" >/dev/null 2>&1; eq "--secon
 : > "$T/log"; run --animation-probe --seconds 4 --out "$T/p.txt" >/dev/null; p=$(cat "$T/p.txt")
 has "probe: PROBE line with numbers" "^PROBE profile=current seconds=4 overview_toggles=[1-9][0-9]* windows=[0-9]+ gpu_busy_avg=37.0 gpu_busy_max=37 kwin_cpu_avg=[0-9.]+ kwin_cpu_max=[0-9.]+ total_cpu_avg=[0-9.]+ total_cpu_max=[0-9.]+$" "$p"
 has "probe: Overview is invoked through kglobalaccel" "invokeShortcut string:Overview" "$(cat "$T/log")"
+# an app that dies on start (no Qt platform plugin, as in the VM without WAYLAND_DISPLAY) must not be counted as a window
+fake kcalc 'exit 134'; run --animation-probe --seconds 3 --out "$T/p6.txt" >/dev/null; has "probe: an app that dies at once is windows=0, not counted" " windows=0 " "$(cat "$T/p6.txt")"; fake kcalc 'sleep 5'
 OVERVIEW_RC=1 run --animation-probe --seconds 3 --out "$T/p2.txt" >/dev/null; has "probe: a failing Overview call is reported as toggles=0, not hidden" "overview_toggles=0 " "$(cat "$T/p2.txt")"
 # the CPU maths on moving counters: total busy 50 %, kwin 30 ticks a second of 100 = about 30 %
 ( t=0; i=0; k=0; while :; do t=$((t+100)); i=$((i+50)); k=$((k+3)); echo "cpu  $((t-i)) 0 0 $i 0 0 0" > "$T/proc/stat"; echo "1 2 3 4 5 6 7 8 9 10 11 12 13 $k 0 0 0" > "$T/proc/4242/stat"; sleep 0.1; done ) & mover=$!
