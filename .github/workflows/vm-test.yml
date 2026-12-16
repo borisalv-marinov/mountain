@@ -1798,6 +1798,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tests/vm/test_uxcheck.py"
           rc=0; python3 "$GITHUB_WORKSPACE/tests/vm/uxcheck.py" shots "$GITHUB_WORKSPACE/tests/vm/ux-rules.json" > ux.md || rc=$? # bash -e: keep the rows when a check fails
           cat ux.md >> report.md
+          echo "::group::user-view rows that are not PASS"; grep -vE '\| PASS \|' ux.md | cut -c1-300 || true; echo "::endgroup::" # the artifact is not always reachable: print what failed
           { echo; echo "## User-view checks"; echo; echo "| Check | Result | Evidence |"; echo "|---|---|---|"; cat ux.md; } >> "$GITHUB_STEP_SUMMARY"
           exit $rc
       - name: Fix ownership
