@@ -30,7 +30,7 @@ jobs:
       - name: Test lite mode
         run: bash tests/test-lite-mode.sh
       - name: Test the gaming stack check and the display config rows (fake commands)
-        run: bash tests/test-gaming-stack-selftest.sh && bash tests/vm/test-display-config.sh && bash tests/perf/test-baseline-parse.sh
+        run: bash tests/test-gaming-stack-selftest.sh && bash tests/vm/test-display-config.sh && bash tests/perf/test-baseline-parse.sh && bash tests/test-burner-report.sh
       - name: Test first-login setup
         run: bash tests/test-user-setup.sh
       - name: Test AI launcher

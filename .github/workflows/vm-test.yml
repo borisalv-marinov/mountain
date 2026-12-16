@@ -12,7 +12,7 @@ on:
         default: "300"
         type: string
       parts:
-        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot stack display, space-separated; soak and perf run only when named). Empty: everything. A quick run never counts for a merge"
+        description: "Quick re-check: only these parts (gui apps taskmgr security attack hardware startapps session rollback greenboot stack display probe, space-separated; soak and perf run only when named). Empty: everything. A quick run never counts for a merge"
         default: ""
         type: string
   workflow_run: # every successful image build of main (nightlies too) and of the release branch
@@ -177,7 +177,7 @@ jobs:
           }
           # quick re-check (input parts): run only the named parts; setup, perf data, the stability rows and the shutdown always run
           part() { [ -z "${PARTS// }" ] || [[ " $PARTS " == *" $1 "* ]]; }
-          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak|perf|stack|display) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
+          for p in $PARTS; do case $p in gui|apps|taskmgr|security|attack|hardware|startapps|redraw|session|rollback|greenboot|soak|perf|stack|display|probe) ;; *) echo "::error::unknown part $p"; exit 1 ;; esac; done
           [ -z "${PARTS// }" ] || { [ "$GITHUB_EVENT_NAME" = schedule ] && QL="security suite" || QL="quick run"; echo "| $QL: only $PARTS (never counts for a merge) | INFO | other parts skipped |" >> report.md; }
 
           if ! wait_ssh 600; then
@@ -1521,6 +1521,25 @@ jobs:
           echo "::group::display config"; echo "$DO"; echo "::endgroup::"
           while IFS= read -r l; do case "${l%% *}" in PASS|FAIL|UNTESTED|INFO) echo "| display: $(tr '|' '/' <<<"${l#* }" | cut -c1-110) | ${l%% *} | |" >> report.md ;; esac; done <<<"$DO"
           fi # part display
+          if part probe; then # plan Task 9: the burner report and its animation probe; the Overview D-Bus call is checked here, not recalled from memory
+          R "cat > /tmp/burner.sh" < "$GITHUB_WORKSPACE/files/system/usr/libexec/mountain-burner-report"
+          sleep 20 # the user session may still be starting its services
+          KGA="dbus-send --session --print-reply --dest=org.kde.kglobalaccel /component/kwin"
+          chk "overview: kglobalaccel lists a shortcut named Overview" 2 "$LT $KGA org.kde.kglobalaccel.Component.shortcutNames | grep -i overview" "[Oo]verview"
+          shot probe-before
+          chk "overview: invokeShortcut Overview is accepted (exit code 0)" 2 "$LT $KGA org.kde.kglobalaccel.Component.invokeShortcut string:Overview; echo rc=\$?" "rc=0"
+          sleep 3; shot probe-overview
+          sudo chmod a+r /tmp/probe-before.ppm /tmp/probe-overview.ppm
+          DIFF=$(convert /tmp/probe-before.ppm /tmp/probe-overview.ppm -compose difference -composite -format '%[fx:mean]' info: 2>/dev/null || echo 0) # a clock tick alone is far below 0.01
+          if awk -v d="$DIFF" 'BEGIN{exit !(d>0.02)}'; then echo "| overview: the screen changes after invokeShortcut Overview | PASS | mean difference $DIFF |" >> report.md
+          else echo "| overview: the screen changes after invokeShortcut Overview | FAIL | mean difference ${DIFF:-none} (need > 0.02) |" >> report.md; fi
+          R "$LT $KGA org.kde.kglobalaccel.Component.invokeShortcut string:Overview" >/dev/null 2>&1; sleep 2
+          R "$LT bash /tmp/burner.sh --animation-probe --profiles --seconds 8 --out /tmp/burner.txt" >/dev/null 2>&1 || true
+          BR=$(R "cat /tmp/burner.txt"); echo "::group::burner report"; echo "$BR"; echo "::endgroup::"
+          for sct in SESSION KWIN GPU DECODE POWER CRASHES JOURNAL_ERRORS PERF ANIMATION_PROBE; do grep -q "^== $sct ==$" <<<"$BR" && r=PASS || r=FAIL; echo "| burner report: section $sct | $r | |" >> report.md; done
+          while IFS= read -r l; do echo "| burner report: $(tr '|' '/' <<<"$l" | cut -c1-200) | INFO | |" >> report.md; done < <(grep -E '^(PROBE|driver_in_use|vulkan_driver|decode_|BOOT_S|IDLE_RAM_MB)' <<<"$BR")
+          [ "$(grep -c '^PROBE profile=' <<<"$BR")" = 3 ] && r=PASS || r=FAIL; echo "| burner report: three profile probes ran | $r | |" >> report.md
+          fi # part probe
           if part startapps; then
           # v7.1 user view: Start search typed one letter at a time (overdrawn rows show as unreadable text), every Start app opened
           # (its window must be dark like the system), then stability and tearing guards and the window census

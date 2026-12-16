@@ -166,6 +166,7 @@ check_phase13() {
   assert_grep '^Indexing-Enabled=false$' /etc/xdg/baloofilerc
   assert_grep '^InputMethod=$' /etc/xdg/kwinrc
   [[ -x /usr/libexec/mountain-lite-mode ]] || fail "mountain-lite-mode not executable"
+  [[ -x /usr/libexec/mountain-burner-report ]] || fail "mountain-burner-report not executable" # burner kit (plan Task 9)
   assert_file /etc/xdg/autostart/mountain-lite-mode.desktop
   assert_cmd eglinfo
 }
