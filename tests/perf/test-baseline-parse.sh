@@ -29,5 +29,9 @@ o=$(check_limits "$T" BOOT_S=99 KWIN_CPU_PCT=50 IDLE_RAM_MB=100); eq "warn-only 
 grep -q 'WARN BOOT_S=99' <<<"$o" && grep -q 'WARN KWIN_CPU_PCT=50' <<<"$o"; eq "warn-only limits are printed" "$?" 0
 o=$(check_limits "$T" BOOT_S=5 KWIN_CPU_PCT=1); eq "warn-only within limit: quiet" "$(grep -c WARN <<<"$o")" 0
 check_limits "$T" BOOT_S=99 IDLE_RAM_MB=2001 >/dev/null; eq "warn-only does not hide an enforced limit" "$?" 1
+W=tests/perf/thresholds-workout.conf # the post-workout limits: the two measured samples pass, a leak fails, BOOT_S is not limited there
+check_limits "$W" IDLE_RAM_MB=2107 PLASMASHELL_RSS_MB=971 BOOT_S=28 >/dev/null; eq "workout limits: the measured samples pass (boot time not limited)" "$?" 0
+check_limits "$W" IDLE_RAM_MB=2500 PLASMASHELL_RSS_MB=971 >/dev/null; eq "workout limits: RAM leak fails" "$?" 1
+check_limits "$W" IDLE_RAM_MB=2107 PLASMASHELL_RSS_MB=1200 >/dev/null; eq "workout limits: plasmashell growth fails" "$?" 1
 rm -f "$T"
 (( bad )) && { echo "baseline parse test: FAILED"; exit 1; }; echo "baseline parse test: ok"
